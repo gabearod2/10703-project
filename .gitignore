@@ -18,6 +18,8 @@ events.out.tfevents.*
 # Generated visualizations (from visualize.py)
 *.gif
 *.mp4
+# curated poster animation (src/make_figures.py)
+!results/**/*.gif
 
 # --- Python ---
 __pycache__/
