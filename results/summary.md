@@ -14,8 +14,9 @@ x 1M steps per role, 200 episodes. Lower is better. `mean ± sd` over training s
 | W2 action + clip | 6.4 ± 8.8 | 5 | 1.4, 1.6, 6.6, 21.6, 0.7 |
 | W2 movement | 13.3 ± 5.9 | 3 | 9.1, 10.8, 20.0 |
 | W2 movement + clip | 12.2 ± 8.4 | 5 | 17.6, 23.1, 4.1, 4.0, 12.4 |
-| FSP (final) | 30.9 ± 23.2 | 5 | 15.9, 61.7, 35.8, 1.1, 39.7 |
-| FSP (average) | 29.7 ± 13.6 | 5 | 25.2, 40.6, 35.6, 8.1, 39.3 |
+| FSP uniform | 30.9 ± 23.2 | 5 | 15.9, 61.7, 35.8, 1.1, 39.7 |
+| FSP δ=0.5 | 28.8 ± 20.9 | 5 | 16.1, 12.2, 25.9, 64.8, 25.0 |
+| FSP δ=0.9 | 19.4 ± 10.7 | 5 | 18.5, 29.0, 27.6, 19.9, 2.1 |
 
 ## Entropy × clipping (5 seeds)
 
@@ -46,3 +47,83 @@ x 1M steps per role, 200 episodes. Lower is better. `mean ± sd` over training s
 
 KL / update: median over the second half of training. W2 penalties are measured on the squashed
 (tanh) actions; their targets are smaller than KL's because the distances are smaller at equal step size.
+
+## FSP variants (5 seeds)
+
+δ-uniform opponent sampling (Bansal et al. 2018): opponents and the scored average policy use only the newest
+(1 - δ) of the ~40 snapshots. δ = 0 is classic FSP. Same budget and PPO settings (clip 0.2, ent 0) throughout.
+
+| Variant | NashConv | Per seed |
+|---|---|---|
+| FSP uniform (δ=0), final policy | 30.9 ± 23.2 | 15.9, 61.7, 35.8, 1.1, 39.7 |
+| FSP uniform (δ=0), average policy | 29.7 ± 13.6 | 25.2, 40.6, 35.6, 8.1, 39.3 |
+| FSP δ=0.5, final policy | 28.8 ± 20.9 | 16.1, 12.2, 25.9, 64.8, 25.0 |
+| FSP δ=0.5, average policy | 28.4 ± 11.8 | 16.2, 28.9, 26.6, 47.7, 22.5 |
+| FSP δ=0.9, final policy | 19.4 ± 10.7 | 18.5, 29.0, 27.6, 19.9, 2.1 |
+| FSP δ=0.9, average policy | 20.7 ± 11.9 | 21.5, 28.2, 33.6, 17.6, 2.5 |
+
+## Head to head (cross-play within each sweep)
+
+Every chaser seed of one configuration plays every runner seed of another (200 episodes per pair, stochastic
+policies); cells are mean chaser return (zero-sum). Matrices: `figures/head_to_head_<sweep>.png`,
+`data/head_to_head_<sweep>.csv`. Per configuration: **as chaser** = mean return earned against every runner
+config (higher = better chaser); **conceded as runner** = mean chaser return allowed against every chaser
+config (lower = better runner); **net** = the difference. Sorted by net. These rank policies against each
+other, not against a best response, so they complement NashConv rather than replace it.
+
+### Entropy × clipping
+
+| Configuration | As chaser | Conceded as runner | Net |
+|---|---|---|---|
+| clip 0.2, ent 0.005 | 30.9 | 18.0 | +12.9 |
+| clip 0.1, ent 0.005 | 30.6 | 18.2 | +12.4 |
+| clip 0.2, ent 0 | 29.9 | 19.2 | +10.8 |
+| clip 0.3, ent 0.01 | 29.3 | 18.8 | +10.5 |
+| clip 0.2, ent 0.01 | 28.5 | 18.3 | +10.2 |
+| clip 0.1, ent 0.01 | 27.7 | 18.2 | +9.5 |
+| clip 0.1, ent 0 | 27.7 | 18.3 | +9.4 |
+| clip 0.3, ent 0.005 | 28.2 | 19.0 | +9.2 |
+| clip 0.3, ent 0.02 | 26.2 | 18.7 | +7.6 |
+| clip 0.2, ent 0.02 | 25.7 | 19.3 | +6.3 |
+| clip 0.1, ent 0.02 | 25.2 | 19.3 | +5.9 |
+| clip 0.1, ent 0.05 | 17.5 | 20.8 | -3.3 |
+| clip 0.3, ent 0.05 | 17.6 | 21.4 | -3.8 |
+| clip 0.2, ent 0.05 | 17.7 | 21.6 | -3.9 |
+| clip 0.3, ent 0 | 18.6 | 25.3 | -6.7 |
+| clip 0.1, ent 0.1 | 9.9 | 20.6 | -10.7 |
+| clip 0.2, ent 0.1 | 9.5 | 20.7 | -11.2 |
+| clip 0.3, ent 0.1 | 9.6 | 21.2 | -11.6 |
+| clip 0.1, ent 0.2 | 3.6 | 21.1 | -17.5 |
+| clip 0.2, ent 0.2 | 3.9 | 21.7 | -17.8 |
+| clip 0.3, ent 0.2 | 3.9 | 22.1 | -18.2 |
+
+### Penalty screen (clipping off)
+
+| Configuration | As chaser | Conceded as runner | Net |
+|---|---|---|---|
+| KL 0.03 | 35.1 | 17.9 | +17.2 |
+| W2 movement 5e-05 | 32.6 | 19.6 | +13.0 |
+| W2 action 0.0002 | 32.1 | 20.1 | +12.0 |
+| W2 movement 0.00015 | 30.7 | 20.5 | +10.2 |
+| KL 0.003 | 27.6 | 19.0 | +8.6 |
+| KL 0.01 | 21.3 | 17.3 | +4.0 |
+| W2 action 0.0007 | 19.3 | 28.7 | -9.4 |
+| W2 movement 0.0005 | 10.0 | 35.1 | -25.0 |
+| W2 action 0.002 | 2.7 | 33.3 | -30.6 |
+
+### Penalty follow-up
+
+| Configuration | As chaser | Conceded as runner | Net |
+|---|---|---|---|
+| W2 action 7e-05 | 29.3 | 26.4 | +2.9 |
+| KL 0.01 + clip | 29.1 | 27.4 | +1.7 |
+| W2 action 0.0002 + clip | 29.1 | 28.8 | +0.3 |
+| W2 movement 5e-05 + clip | 27.5 | 27.4 | +0.1 |
+| W2 movement 2e-05 | 21.4 | 26.5 | -5.0 |
+
+### FSP with δ-uniform opponents
+
+| Configuration | As chaser | Conceded as runner | Net |
+|---|---|---|---|
+| FSP δ=0.9 | 32.4 | 30.1 | +2.3 |
+| FSP δ=0.5 | 30.1 | 32.4 | -2.3 |
