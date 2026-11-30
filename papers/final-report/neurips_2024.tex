@@ -1,0 +1,739 @@
+\documentclass{article}
+
+% if you need to pass options to natbib, use, e.g.:
+%     \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading neurips_2024
+
+
+% ready for submission
+\usepackage[final]{neurips_2024}
+
+
+% to compile a preprint version, e.g., for submission to arXiv, add add the
+% [preprint] option:
+%     \usepackage[preprint]{neurips_2024}
+
+
+% to compile a camera-ready version, add the [final] option, e.g.:
+%     \usepackage[final]{neurips_2024}
+
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[nonatbib]{neurips_2024}
+
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts, amsmath}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}
+
+
+\title{Competitive Multi-Agent Reinforcement Learning: The Role of Entropy and Geometry-Aware Behavior Constraints}
+
+
+% The \author macro works with any number of authors. There are two commands
+% used to separate the names and addresses of multiple authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to break the
+% lines. Using \AND forces a line break at that point. So, if LaTeX puts 3 of 4
+% authors names on the first line, and the last on the second line, try using
+% \AND instead of \And before the third author name.
+
+
+\author{%
+  Patrick Kramer \\
+  Department of Statistics and Data Science\\
+  Machine Learning Department \\
+  Carnegie Mellon University\\
+  \texttt{pkramer@andrew.cmu.edu} \\
+  % examples of more authors
+  \And
+  Gabriel Rodriguez \\
+  Robotics Institute \\
+  Carnegie Mellon University \\
+  \texttt{gar2@andrew.cmu.edu} \\
+  % \AND
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+}
+
+
+\begin{document}
+
+
+\maketitle
+
+
+\begin{abstract}
+We first extend our project goals to include not only tuning of naive self-play PPO for a competitive continuous-action game, but also the addition and testing of a novel optimal transport (OT) distance penalty in the PPO loss function. We implement a pipeline on a zero-sum, continuous-action version of 1-vs-1 Simple Tag with the following: PPO with naive self-play (with optional adaptive KL and OT penalties), PPO with fictitious self-play (as a baseline), an exploitability evaluation based on learned best responses and cross-play, and a sweep runner. We then perform two preliminary experiments: the first a sweep over the PPO clipping threshold and entropy bonus, comparing their effect on exploitability across three seeds, and the second a comparison of naive self-play against fictitious self-play, using the best configuration from the first sweep and a matched number of samples.
+\end{abstract}
+
+
+\section{Introduction}
+
+Recent work has shown that Proximal Policy Optimization (PPO) performs surprisingly well in competitive and cooperative Multi-Agent Reinforcement Learning \citep{rudolph2026reevaluating, yu2022surprising, fan2026gae}. In particular, \cite{rudolph2026reevaluating} formulate the so-called policy gradient hypothesis, stating that "with proper tuning, generic PG methods are competitive with or superior to FP-, DO-, and CFR-based DRL approaches in IIGs." However, other papers treat PPO as a baseline without performing proper fine-tuning and report poor performance \citep{lee2022investigation, li2024fightladder}. In this project, we focus on the Simple Tag MARL environment \cite{farama2026simpletag}, where \cite{lee2022investigation} reported PPO as ineffective. Our first goal is to examine whether extensive PPO hyperparameter tuning can yield competitive performance, even in this continuous action environment. Our second goal, in response to project proposal feedback is to test a novel algorithmic extension to PPO: We add an optimal transport (OT) distance penalty to the PPO loss function (in place of the typical KL divergence), inspired by prior work such as \cite{terpin2022trust, salgarkar2026distance, song2023provably}. This optimal transport distance is determined through a cost function on the underlying action space. For instance, when the cost function is chosen as the squared Euclidean distance, then the OT distance becomes the well-known Wasserstein distance. We examine through experiments whether a properly chosen cost function can leverage the underlying geometry of the Simple Tag action space, leading to more stable learning and a better performing policy.
+
+\section{Datasets, Environments, and Resources}
+
+\subsection{Environment Setup}
+
+We use the Simple Tag environment \cite{farama2026simpletag} provided in Multiple Particle Environments 2 (MPE2) by The Farama Foundation where agents are trained in a pursuit-evasion game. We modify this environment to be strictly competitive and zero-sum to more closely relate our results to those reported in \cite{rudolph2026reevaluating}, with the main difference being the game objective and a continuous action space. The modifications to ensure this pursuit evasion game is zero-sum are the following: 
+\begin{itemize}
+    \item \textbf{1 vs. 1.} We remove the additional runners that make the original Simple Tag environment partially cooperative.  
+    \item \textbf{Zero-sum reward.} We set the chaser's reward to the negative of the runner's, including the penalties for leaving (that arena that originally only corresponded to the runner).
+    \item \textbf{Symmetric dynamics.} Both agents have the same size, acceleration, and maximum speed.
+    \item \textbf{Symmetric observations.} The runner also observes the chaser's velocity, as the chaser already observes the runner's. Both agents observe both obstacles.
+    \item \textbf{Masked unused action.} The policy outputs only the four force components for each direction, and the unused first component is always 0. Otherwise this dimension picks up the entropy bonus without affecting the game, and it skews the KL and OT distances.
+\end{itemize}
+Note also that we use the continuous-action version with action space $[0,1]^5$, where the first component is unused, and the remaining components describe the distance moved left, right, down, and up, respectively.
+
+\subsection{Implemented Parallelization}
+
+\textcolor{red}{TODO}
+
+\subsection{Approximate Compute Usage}
+
+\textcolor{red}{TODO}
+
+\section{Algorithms and Implementation}
+
+The implementation can be found at \url{https://github.com/gabearod2/10703-project}.
+
+\subsection{Vanilla PPO}
+
+We implement PPO with naive self-play to learn policies, similarly to \cite{rudolph2026reevaluating}. That means, during training, we let the current policy play against itself, continually learning to outperform itself. We use a shared MLP network for both agents (chaser and runner). The network takes a role input (for chaser or runner) and receives observations that are masked according to the role of the learning agent. We parametrize policies by Gaussian distributions on the action space with diagonal covariance matrix. We then transform the Gaussians with the $\tanh$ function to obtain actions in the space $[0,1]^4$. Using the trajectories generated through self-play, we estimate the advantage function with generalized advantage estimation (GAE) and take a gradient step for the shared network. For details on vanilla PPO we refer to \cite{schulman2017ppo}; however, due to its relevance for the aim of our paper we highlight two optional extensions of PPO (also discussed in \cite{schulman2017ppo}), namely, the entropy bonus and adaptive KL penalty coefficients.
+
+\paragraph{Entropy bonus.} We can add an entropy bonus to the regular PPO loss, which is given by the negative KL divergence between the policy and the uniform distribution on the action space. Let $\ell_{\mathrm{PPO}}$ be the clipped PPO pointwise loss, then PPO with entropy bonus uses the loss
+\begin{equation} 
+    \ell_{\mathrm{EB-PPO}}(s,a;\theta, \theta_{\mathrm{old}}) = \ell_{\mathrm{PPO}}(s,a;\theta,\theta_{\mathrm{old}}) + \alpha \mathrm{KL(\pi_\theta(\cdot\mid s), u)}
+\end{equation}
+where $u$ is the uniform policy on the action space and $\pi_\theta$ is the $\tanh$-squashed Gaussian policy. Intuitively, the entropy bonus encourages exploration in the action space by constraining the new policy to remain close to the uniform policy. Since we compute the entropy bonus on the $\tanh$-transformed policy (respecting the bounded action space), this entropy term encourages exploration within the action space without pushing mass outside action space bounds.
+
+\paragraph{Adaptive KL penalty.} This algorithmic extension, proposed in the seminal PPO paper \cite{schulman2017ppo} in Section 4, extends the typical PPO loss function with a KL penalty that can be used in place of or together with clipping. The loss extended by the adaptive KL penalty is given by
+\begin{equation} 
+    \ell_{\mathrm{KL-PPO}}(s,a;\theta, \theta_{\mathrm{old}}) = \ell_{\mathrm{PPO}}(s,a;\theta,\theta_{\mathrm{old}}) + \beta \cdot \mathrm{KL}(\pi_\theta(\cdot\mid s), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s)).
+\end{equation}
+The penalty coefficient $\beta$ is chosen adaptively to achieve a certain target KL distance $d_\mathrm{targ}$: After a policy update step, we calculate the estimated KL divergence between the old a the new policy 
+\begin{equation}
+    d=\frac{1}{T|D|}\sum_{\tau\in D}\sum_{t=0}^T\mathrm{KL}(\pi_\theta(\cdot\mid s_t), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t))
+\end{equation}
+averaged over all rolled out trajectories and their states. Then, we update the penalty as follows: If $d<d_\mathrm{targ}/1.5$, then $\beta\leftarrow \beta/2$; if $d>d_\mathrm{targ}\cdot1.5$, then $\beta\leftarrow 2\beta$.
+
+\subsection{Optimal Transport PPO}
+
+We implement an optimal transport version of PPO that uses optimal transport distances in the adaptive penalty instead of the KL divergence. We call this modification optimal transport PPO (OT-PPO). Let $c:\mathcal{A}\times\mathcal{A}\to\mathbb{R}$ be a cost function defining the cost between two actions (e.g., the squared Euclidean norm). For distributions $\pi,\pi'$ on the action space $\mathcal{A}$, we define the set of couplings between $\pi$ and $\pi'$ to be the set of all joint distributions on $\mathcal{A}\times\mathcal{A}$ with first marginal $\pi$ and second marginal $\pi'$, that is,
+\begin{equation}
+    \Pi(\pi,\pi') = \left\{\nu\in\mathcal{P}(\mathcal{A}\times\mathcal{A}) \mid (P_1)_\#\nu =\pi, (P_2)_\#\nu =\pi'\right\}
+\end{equation}
+where $(P_j)_\#\nu$ denotes the push-forward measure and $P_j$ is the projection on the $j$-th component. Then, we define the optimal transport distance
+\begin{equation}\label{eq:ot-distance}
+    W_c(\pi, \pi') = \inf_{\nu\in\Pi(\pi,\pi')} \int c(a,a')d\nu(a,a').
+\end{equation}
+Intuitively, this describes the minimal transport cost (with respect to $c$) to transport policy $\pi$ into $\pi'$. Now, OT-PPO is adding an adaptive OT distance penalty to the loss, that is,
+\begin{equation}
+    \ell_{\mathrm{OT-PPO}}(s,a;\theta,\theta_{\mathrm{old}}) = \ell_{\mathrm{PPO}}(s,a;\theta,\theta_{\mathrm{old}}) + \beta_W \cdot W_c(\pi_\theta(\cdot\mid s), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s))
+\end{equation}
+where $\ell_{\mathrm{PPO}}$ is again the standard clipped PPO loss and $\pi_\theta, \pi_{\theta_{\mathrm{old}}}$ denotes the $\tanh$-transformed Gaussian policies. The penalty coefficient $\beta_W$ is chosen adaptively as before. We calculate the distance
+\begin{equation}
+    d=\frac{1}{T|D|}\sum_{\tau\in D}\sum_{t=0}^T W_c(\pi_\theta(\cdot\mid s_t), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t))
+\end{equation}
+and update the penalty as follows: If $d<d_\mathrm{targ}/1.5$, then $\beta_W\leftarrow \beta_W/2$; if $d>d_\mathrm{targ}\cdot1.5$, then $\beta_W\leftarrow 2\beta_W$.
+
+In this project, we explore two different cost functions. Note that the actions space is given by 5-dimensional vectors $(a_0, a_1,\dots, a_5)\in\mathbb{R}^5$, where the first component has no effect, and $a_1,\dots,a_4$ are the forces to the left, right, bottom, top, respectively. For the first cost function, we set
+$$c_1(a,a')=\left\|\begin{pmatrix}
+    a_1 - a_1' \\ a_2 - a_2' \\ a_3 - a_3' \\ a_4 - a_4'
+\end{pmatrix}\right\|_2^2$$
+to be the squared Euclidean distance of the relevant four dimensions. Then, the resulting OT distance $W_{c_1}$ is the square of the well-known Wasserstein-2-distance $W_2^2$ (directly by definition). This measures the transport cost directly on the space of the four directional forces. We refer to this distance by \texttt{tanh-action}.
+
+For the second transport cost, we use the squared Euclidean distance on the space of the resulting movements. Note that for a given action $(a_0, a_1,\dots, a_5)\in\mathbb{R}^5$ the resulting movement in the two-dimensional plane is
+$
+    \vec{v_a} := \begin{pmatrix}
+        a_2 - a_1 \\
+        a_4 - a_3
+    \end{pmatrix}.
+$
+Then, we define the transport cost as the squared Euclidean distance on these movements, i.e.,
+\begin{equation}
+    c_2(a,a')=\left\| \begin{pmatrix}
+        a_2 - a_1 \\ a_4 - a_3
+    \end{pmatrix} - \begin{pmatrix}
+        a_2' - a_1' \\ a_4' - a_3'
+    \end{pmatrix} \right\|_2^2.
+\end{equation}
+We also denote $W_{c_2}$ as $\vec{W}_2^2$ in the following, where the arrow in the notation highlights the fact that this is the Wasserstein-2-distance on the movement vectors. We also refer to this distance by \texttt{tanh-movement}.
+
+The OT distance under both cost functions has a simple closed-form solution when the policies are parametrized by $\tanh$-transformed Gaussian distributions. We provide more details on this in Appendix \ref{section:computation-optimal-transport-discrepancies}.
+
+\subsection{Baselines}
+
+\textcolor{red}{TODO: Adjust}
+
+We implement PPO with fictitious self-play (FSP) \cite{heinrich2015fictitious} as a baseline to compare our naive-self play implementation. During training, we maintain a pool of frozen past policies, where a new policy is added to the pool every 25 training updates. The learner is the chaser (while the runner is fixed) in half of the parallel environments and vice versa in the other half; in both cases the learner is playing against a uniformly sampled policy from the pool. Therefore, the learner is optimizing against the uniform average of the past policies rather than the current policy, which carries game-theoretic convergence guarantees for the average policy.
+
+\section{Experiments}
+
+\subsection{Setup}
+
+\subsubsection{Experiment 0: Preliminary Sweep}
+
+\textcolor{red}{TODO: Adjust}
+
+\textcolor{red}{For each configuration, we run the experiment for 5 different seeds. For each run, trajectories are collected on 8 different copies of the game and used together for advantage estimation. For each training step and environment we collect \texttt{num\_steps} many rollout steps. That leads to a sample with $2\cdot 8\cdot\texttt{num\_steps}$ transitions (since we have 2 agents). With these samples, we form \texttt{num\_minibatches}-many minibatches and conduct one gradient step for each minibatch. We repeat this for \texttt{update\_epochs} many update epochs. We set the overall training budget to 2 million steps (summed across environments).}
+
+\subsubsection{Experiment 1: Hyperparameter Tuning of Vanilla PPO}
+
+We sweep the following parameters, which are fixed to the bold values in the preliminary sweep:
+\begin{itemize}
+    \item Entropy bonus (\texttt{ent\_coef}): 0.0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2
+    \item Clipping threshold (\texttt{clip\_coef}): 0.1, 0.2, 0.3
+\end{itemize}
+We set the following fixed parameters:
+\begin{itemize}
+    \item Total number of steps (\texttt{total\_steps}): 4000000
+    \item Learning rate (\texttt{lr}): 0.00025
+    \item Number of update steps (\texttt{num\_steps}): 128
+    \item Number of minibatches (\texttt{num\_minibatches}): 8
+    \item Number of epochs (\texttt{update\_epochs}): 4
+\end{itemize}
+
+The remaining fixed parameters are chosen similarly to the best PPO configuration in \cite{rudolph2026reevaluating}. For more details on our training and implementation, we refer to Appendix \ref{section:experiment-1-parameters}.
+
+\subsubsection{Experiment 2: Baseline Comparison}
+
+\textcolor{red}{TODO: Adjust}
+
+\textcolor{red}{To obtain an initial comparison for the midway report against a fictitious-play baseline, we train FSP with the configuration that had the lowest mean NashConv in Experiment 1 (\texttt{ent\_coef} 0.01, \texttt{clip\_coef} 0.1), for 3 seeds, matching naive self-play in samples per update and number of updates. FSP hyperparameters were not tuned separately. For the final report, we will also implement policy-space response oracles (PSRO) \cite{lanctot2017unified} and tune both FSP and PSRO with smaller hyperparameter sweeps.}
+
+\subsubsection{Experiment 3: Geometric-Aware Behavior Constraints}\label{section:experiment-3}
+
+We first sweep over different adaptive penalties and corresponding target distances. For each of the following configurations, we run 3 different seeds:
+\begin{itemize}
+    \item Penalty: \texttt{kl}, Target distance (\texttt{penalty\_target}): 0.003, 0.01, 0.03
+    \item Penalty: \texttt{tanh-action}, Target distance (\texttt{penalty\_target}): 0.0002, 0.0007, 0.002
+    \item Penalty: \texttt{tanh-movement}, Target distance (\texttt{penalty\_target}): 0.00005, 0.00015, 0.0005
+\end{itemize}
+We fixed the following parameters:
+\begin{itemize}
+    \item Clipping threshold (\texttt{clip\_coef}): 0.2
+    \item Entropy bonus (\texttt{ent\_coef}): 0.0
+\end{itemize}
+All other parameters are chosen as in Experiment 1. Then, we identified the best performing target distances for each distance penalty in terms of exploitability. We then ran another sweep for those best configurations to examine the joint effect of clipping and adaptive penalties:
+\begin{itemize}
+    \item Penalty: \texttt{kl}, \texttt{penalty\_target}: 0.01, \texttt{clip\_policy}: \texttt{true}, \texttt{clip\_coef}: 0.2
+    \item Penalty: \texttt{tanh-action}, \texttt{penalty\_target}: 0.0002, \texttt{clip\_policy}: \texttt{true}, \texttt{clip\_coef}: 0.2
+    \item Penalty: \texttt{tanh-movement}, \texttt{penalty\_target}: 0.00005, \texttt{clip\_policy}: \texttt{true}, \texttt{clip\_coef}: 0.2
+    \item Penalty: \texttt{tanh-action}, \texttt{penalty\_target}: 0.00007, \texttt{clip\_policy}: \texttt{false}
+    \item Penalty: \texttt{tanh-movement}, \texttt{penalty\_target}: 0.00002, \texttt{clip\_policy}: \texttt{false}
+\end{itemize}
+Again, all other parameters are fixed and chosen as in Experiment 1.
+
+\subsection{Evaluation Metrics}
+
+Since the return in a zero-sum game depends on the opponent, we evaluate policies by their \emph{exploitability}: how much a best-responding opponent can gain against them. We use \textsc{NashConv} \cite{lanctot2017unified}, the sum over both roles of the best response's gain in return over the policy's own return in self-play, which is zero at a Nash equilibrium. In large discrete games this can be computed exactly by tree search \citep{rudolph2026reevaluating}, but in our continuous game the exact best response is intractable. We therefore approximate it by training a best response for each role with PPO (1 million steps, warm-started from the evaluated policy) and measure returns over 200 episodes. Because the best response is learned, the resulting \textsc{NashConv} is an estimate, and a weaker best response can only make the policy look less exploitable. Hence, the estimate is a lower bound for the true exploitability. We also report cross-play and matches against random and scripted opponents.
+
+\subsection{Results and Key Insights}
+
+\subsubsection{Experiment 0: Results}
+
+\textcolor{red}{TODO: Insert}
+
+\subsubsection{Experiment 1: Results}
+
+\textcolor{red}{TODO: head to head eval?}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=.8\textwidth]{final report/entropy_sweep.png}
+    \caption{Plot of exploitability against entropy bonus. Lower entropy performs better and leads to a lower explitability across all clipping coefficients.}
+    \label{fig:expl-entropy}
+\end{figure}
+
+\begin{table}[ht]
+    \centering
+    \caption{Entropy and clipping sweep for tanh-squashed self-play PPO. Configurations are sorted by mean NashConv across five training seeds (lower is better). NashConv std is the sample standard deviation across seeds. Best-response gains and policy standard deviations are seed means. Policy std is measured before tanh squashing.}
+    \label{tbl:entropy-clip-tanh-results}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}rr rr rr r r r@{}}
+        \hline
+        & & \multicolumn{2}{c}{NashConv}
+          & \multicolumn{2}{c}{Best-response gain}
+          & Policy & Cross-play & Config \\
+        \texttt{ent\_coef} & \texttt{clip\_coef}
+          & Mean & Std & Chaser & Runner & Std & Net return & Number \\
+        \hline
+        0     & 0.2 &  2.9 & 2.1 &  1.4 &  1.6 & 0.3 & --- &  7 \\
+        0.005 & 0.2 &  6.5 & 5.6 &  2.6 &  3.9 & 0.4 & --- &  8 \\
+        0.01  & 0.3 &  8.1 & 2.5 &  3.4 &  4.7 & 0.3 & --- & 16 \\
+        0.005 & 0.3 &  9.0 & 7.8 &  4.0 &  5.0 & 0.2 & --- & 15 \\
+        0     & 0.1 &  9.0 & 2.4 &  1.4 &  7.6 & 0.4 & --- &  0 \\
+        0.01  & 0.2 & 10.1 & 3.0 &  4.9 &  5.2 & 0.4 & --- &  9 \\
+        0.005 & 0.1 & 10.6 & 3.4 &  2.6 &  8.0 & 0.5 & --- &  1 \\
+        0     & 0.3 & 12.1 & 6.1 &  4.5 &  7.6 & 0.2 & --- & 14 \\
+        0.01  & 0.1 & 12.4 & 1.3 &  5.2 &  7.2 & 0.5 & --- &  2 \\
+        0.02  & 0.3 & 13.8 & 1.1 &  7.6 &  6.1 & 0.5 & --- & 17 \\
+        0.02  & 0.1 & 16.9 & 2.3 & 10.0 &  6.9 & 0.6 & --- &  3 \\
+        0.02  & 0.2 & 18.3 & 3.3 &  9.8 &  8.5 & 0.5 & --- & 10 \\
+        0.05  & 0.3 & 32.9 & 2.3 & 19.7 & 13.2 & 0.7 & --- & 18 \\
+        0.05  & 0.1 & 33.0 & 2.3 & 20.9 & 12.1 & 0.7 & --- &  4 \\
+        0.05  & 0.2 & 33.4 & 1.2 & 20.7 & 12.7 & 0.7 & --- & 11 \\
+        0.1   & 0.1 & 41.1 & 1.1 & 30.8 & 10.3 & 0.8 & --- &  5 \\
+        0.1   & 0.3 & 41.1 & 0.5 & 30.8 & 10.3 & 0.8 & --- & 19 \\
+        0.1   & 0.2 & 41.4 & 0.6 & 31.3 & 10.2 & 0.8 & --- & 12 \\
+        0.2   & 0.3 & 47.9 & 1.4 & 41.6 &  6.3 & 0.8 & --- & 20 \\
+        0.2   & 0.2 & 48.0 & 0.6 & 41.5 &  6.5 & 0.8 & --- & 13 \\
+        0.2   & 0.1 & 49.2 & 1.3 & 43.0 &  6.3 & 0.8 & --- &  6 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+The results (explotability, best response gains, and cross-play net returns) of Experiment 1 can be found in Table \ref{tbl:entropy-clip-tanh-results}. A plot of the explotability against the entropy coefficient for different clipping coefficients can be found in Figure \ref{fig:expl-entropy}.
+
+\paragraph{Interpretation.} First of all, we can see that a lower entropy bonus performs better across all clipping coefficients. A higher entropy bonus makes the learned policy more exploitable. This phenomenon is opposite to the one in \cite{rudolph2026reevaluating}, who find that a higher entropy bonus generally leads to much better policies in terms of exact exploitability.
+
+\subsubsection{Experiment 2: Results}
+
+\textcolor{red}{TODO: Insert results (exploitability table) and plots (head-to-head)}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{l|cc|cc|cc}
+\toprule
+ & \multicolumn{2}{c|}{NashConv} & \multicolumn{2}{c|}{Best-response gain} & \multicolumn{2}{c}{Return vs.\ self-play policies} \\
+Policy & mean & std & chaser & runner & as chaser & as runner \\
+\midrule
+Naive self-play & \textbf{23.4} & 5.8 & 3.0 & 20.4 & 30.7 & $-30.7$ \\
+FSP, average policy & 68.0 & 5.9 & 21.6 & 46.4 & 11.6 & $-38.4$ \\
+FSP, final iterate & 82.9 & 9.2 & 18.3 & 64.7 & 14.4 & $-45.0$ \\
+\bottomrule
+\end{tabular}
+\caption{Naive self-play vs.\ FSP with identical PPO settings and a matched number of samples.}
+\label{tab:fsp}
+\end{table}
+
+\subsubsection{Experiment 3: Results}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=.8\textwidth]{final report/method_comparison.png}
+    \caption{Comparison of different behavior constraints.}
+    \label{fig:expl-distance}
+\end{figure}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=.8\textwidth]{final report/penalty_matched_kl.png}
+    \caption{Comparison of different behavior constraints.}
+    \label{fig:expl-kl-between-updates}
+\end{figure}
+
+\section{Discussion}
+
+\paragraph{Risks and mitigation.} The main risk we face is sweep runtime. To mitigate this, we can run sweeps in stages, possibly one seed per configuration first, followed up with more seeds for promising configurations. Additionally, \textsc{NashConv} varies strongly across seeds; we will either need to use more seeds (thereby increasing runtime), or check that a longer best-response training run does not change the output. Lastly, we noticed a very large entropy for a coefficient of 0.2. Therefore, we investigate lower entropy coefficients for the sweeps run for the final report.
+
+\paragraph{Reflection.} We overestimated our sweeping capabilities given that the environment steps on CPU. Therefore, we had to think carefully about the sweep parameters. Additionally, computing exploitability is more expensive than initially anticipated since each seed varies and requires more seeds. We may have to narrow the proposed hyperparameter grid for the final report due to computational constraints.
+
+\paragraph{Desired feedback.} We would appreciate feedback on the experimental setup for the final report, as well as our conclusions drawn from the preliminary sweep.
+
+
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\appendix
+
+\section{Appendix}
+
+\subsection{Computation of Optimal Transport Distances}\label{section:computation-optimal-transport-discrepancies}
+
+At a fixed state $s$, let $\pi=\pi_{\theta_{\mathrm{old}}}(\cdot\mid s)$
+and $\pi'=\pi_\theta(\cdot\mid s)$ denote the parametrized action distributions. Under $\pi$, the resulting directional forces are
+$$
+  A_j=T_j(\mu_j+\sigma_j Z_j),\qquad
+  T_j(t)=\ell_j+\frac{1}{2}\bigl(1+\tanh t\bigr),
+  \qquad Z_j\overset{\mathrm{iid}}{\sim}\mathcal N(0,1).
+$$
+for directions $j=1,2,3,4$. The new policy uses the same transform with parameters $\mu'_j,\sigma'_j$. The transform preserves independence across directions.
+
+The directional penalty (\texttt{tanh-action}) assigns cost to changes in
+each of the four forces. The movement penalty (\texttt{tanh-movement}) assigns
+cost to changes in the net force \(Ba=(a_2-a_1,a_4-a_3)\). The two costs are
+\begin{equation}
+  c_1(a,a')=\lVert a-a'\rVert_2^2,\qquad
+  c_2(a,a')=\lVert Ba-Ba'\rVert_2^2 .
+\end{equation}
+Therefore, $W_{c_1}=W_2^2(\pi,\pi')$ and
+$W_{c_2}=\vec W_2^{\,2}(\pi,\pi')=W_2^2(B_{\#}\pi,B_{\#}\pi')$,
+where $B_{\#}\pi$ is the distribution of $BA$ for $A\sim\pi$.
+
+In the following, we derive closed-form expressions for these distances that are used to compute these quantities in practice. We omit the conditioning on the state $s$ in the notation. For distributions $P,Q$ on a one-dimensional space with quantile functions $F_P^{-1},F_Q^{-1}$, matching equal quantiles gives the optimal coupling for the squared Euclidean cost. That is,
+$$
+    W_2^2(P,Q)=\int_0^1 \bigl(F_P^{-1}(u)-F_Q^{-1}(u)\bigr)^2\,du .
+$$
+For cost functions on multi-dimensional spaces that are additive across dimensions and independent distributions for each dimension, the overall distance is the sum of the marginal squared distances. This is leveraged in the computations of the following sections.
+
+\subsection{Squared Euclidean Cost on Actions}
+Write $\Phi$ for the standard Gaussian cdf. Since $T_j$
+is increasing, the executed action (after $\tanh$-transformation) has the quantile function $T_j(\mu_j+\sigma_j\Phi^{-1}(u))$ under $\pi$, and analogously for $\pi'$. Define
+$$
+    \Delta_j(z)=T_j(\mu'_j+\sigma'_j z)-T_j(\mu_j+\sigma_j z).
+$$
+Summing the four marginal costs and substituting \(z=\Phi^{-1}(u)\) gives
+the population distance
+$$
+  W_2^2(\pi,\pi')
+  =\sum_{j=1}^4\int_0^1 \Delta_j(\Phi^{-1}(u))^2\,du
+  =\sum_{j=1}^4\int_{-\infty}^\infty \Delta_j(z)^2
+       \frac{e^{-z^2/2}}{\sqrt{2\pi}}\,dz .
+$$
+The integral on the right-hand side can now be computed numerically to obtain an estimate of the OT distance.
+
+\subsection{Squared Euclidean Cost on Movements}
+Let \(M=BA=(A_2-A_1,A_4-A_3)\) be the forces in both movement directions. Let $G_d,G'_d$ denote the cdf's of the old and new distribution of the movement force in direction $d=1,2$, then
+\[
+  \vec W_2^{\,2}(\pi,\pi')
+  =\sum_{d\in\{1,2\}}\int_0^1
+     \bigl(G_d^{-1}(u)-(G'_d)^{-1}(u)\bigr)^2\,du .
+\]
+There is no simple closed-form solution for the quantile functions. Hence, to estimate them, we sample $N=128$ points uniformly from $[0,1]^4$ and compute the quantiles corresponding to these sampled probabilities. The computation of the quantile for a sampled point $u_k$ is done as follows: Set $z_{kj}=\Phi^{-1}(u_{kj})$ for each direction $j=1,2,3,4$. Then, compute
+$$
+    a_{kj}=T_j(\mu_j+\sigma_j z_{kj}),\quad
+    a'_{kj}=T_j(\mu'_j+\sigma'_j z_{kj}),\quad
+    m_k=B a_k,\quad m'_k=B a'_k .
+$$
+For the two movement directions $d=1,2$, sort the obtained quantiles, obtaining the ascending ordering $m_{d,(1)}, m_{d,(2)}, \dots, m_{d,(N)}$ for $\pi$ and $m'_{d,(1)}, m'_{d,(2)}, \dots, m'_{d,(N)}$ for $\pi'$. We can now estimate the OT distance by replacing the integral over the squared quantile-difference by the sample average of the squared difference between the sampled quantiles:
+$$
+  \widehat W_{c_2}
+    =\frac{1}{N}\sum_{k=1}^{N}\sum_{d\in\{1,2\}}
+       \bigl(m_{d,(k)}-m'_{d,(k)}\bigr)^2.
+$$
+
+\subsection{Experiment 1: Parameter Choices}\label{section:experiment-1-parameters}
+
+We provide an overview of training parameters and choices for Experiment 1 in Table \ref{tbl:entropy-clip-tanh-parameter-choices}.
+
+\begin{table}[ht]
+    \centering
+    \caption{Hyperparameters for the entropy and clipping sweep with a
+             tanh-squashed policy. Each of the 21 configurations was assigned
+             five training seeds, for 105 trials in total.}
+    \label{tbl:entropy-clip-tanh-parameter-choices}
+    \begin{tabular}{ll}
+        \hline
+        Parameter & Value \\
+        \hline
+        \multicolumn{2}{l}{\textit{Swept parameters}} \\
+        Entropy bonus coefficient & $\{0,\,0.005,\,0.01,\,0.02,\,0.05,\,0.1,\,0.2\}$ \\
+        Policy and value clipping threshold & $\{0.1,\,0.2,\,0.3\}$ \\
+        \hline
+        \multicolumn{2}{l}{\textit{Fixed training parameters}} \\
+        Training seeds & $\{0,\,1,\,2,\,3,\,4\}$ \\
+        Training budget per run & $4 \times 10^6$ environment transitions \\
+        Parallel environments & $8$ \\
+        Rollout length per environment & $128$ steps \\
+        Update epochs per rollout & $4$ \\
+        Minibatches per epoch & $8$ \\
+        Optimizer & Adam \\
+        Initial learning rate & $2.5 \times 10^{-4}$ \\
+        Learning-rate schedule & Linear decay \\
+        Discount factor $\gamma$ & $0.99$ \\
+        GAE parameter $\lambda$ & $0.95$ \\
+        Value-loss coefficient & $0.5$ \\
+        Maximum gradient norm & $0.5$ \\
+        Advantage normalization & Per minibatch \\
+        Policy clipping & Enabled \\
+        Value clipping & Enabled \\
+        Adaptive distance penalty & None \\
+        KL-based early stopping & Disabled \\
+        Actor / critic hidden layers & $(512,\,512,\,512)$ each, $\tanh$ activation \\
+        Policy distribution & Tanh-squashed diagonal Gaussian \\
+        Entropy bonus & Entropy of squashed directional actions \\
+        Initial log standard deviation & $-0.5$ \\
+        Policy sharing & Shared across both agents \\
+        Environment settings & Symmetric, zero-sum, shared velocities \\
+        Episode horizon & $25$ steps \\
+        Compute per run & CPU, $1$ thread \\
+        \hline
+        \multicolumn{2}{l}{\textit{Best-response and comparison settings}} \\
+        Best-response training budget & $10^6$ environment transitions per run \\
+        Best-response initialization & Warm start from the candidate policy \\
+        Best-response training seeds & $4$ seeds, base seed $10000$ \\
+        Best-response entropy bonus coefficient & $0$ \\
+        Best-response clipping threshold & $0.1$ \\
+        Best-response distance penalty & None \\
+        Best-response evaluation episodes & $200$ \\
+        Evaluation / reporting seeds & $100000$ / $200000$ \\
+        Comparison episodes & $200$ \\
+        Comparison seed & $300000$ \\
+        \hline
+    \end{tabular}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\newpage
+\section*{NeurIPS Paper Checklist}
+
+%%% BEGIN INSTRUCTIONS %%%
+The checklist is designed to encourage best practices for responsible machine learning research, addressing issues of reproducibility, transparency, research ethics, and societal impact. Do not remove the checklist: {\bf The papers not including the checklist will be desk rejected.} The checklist should follow the references and follow the (optional) supplemental material.  The checklist does NOT count towards the page
+limit. 
+
+Please read the checklist guidelines carefully for information on how to answer these questions. For each question in the checklist:
+\begin{itemize}
+    \item You should answer \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item \answerNA{} means either that the question is Not Applicable for that particular paper or the relevant information is Not Available.
+    \item Please provide a short (1–2 sentence) justification right after your answer (even for NA). 
+   % \item {\bf The papers not including the checklist will be desk rejected.}
+\end{itemize}
+
+{\bf The checklist answers are an integral part of your paper submission.} They are visible to the reviewers, area chairs, senior area chairs, and ethics reviewers. You will be asked to also include it (after eventual revisions) with the final version of your paper, and its final version will be published with the paper.
+
+The reviewers of your paper will be asked to use the checklist as one of the factors in their evaluation. While "\answerYes{}" is generally preferable to "\answerNo{}", it is perfectly acceptable to answer "\answerNo{}" provided a proper justification is given (e.g., "error bars are not reported because it would be too computationally expensive" or "we were unable to find the license for the dataset we used"). In general, answering "\answerNo{}" or "\answerNA{}" is not grounds for rejection. While the questions are phrased in a binary way, we acknowledge that the true answer is often more nuanced, so please just use your best judgment and write a justification to elaborate. All supporting evidence can appear either in the main paper or the supplemental material, provided in appendix. If you answer \answerYes{} to a question, in the justification please point to the section(s) where related material for the question can be found.
+
+IMPORTANT, please:
+\begin{itemize}
+    \item {\bf Delete this instruction block, but keep the section heading ``NeurIPS paper checklist"},
+    \item  {\bf Keep the checklist subsection headings, questions/answers and guidelines below.}
+    \item {\bf Do not modify the questions and only use the provided macros for your answers}.
+\end{itemize} 
+ 
+
+%%% END INSTRUCTIONS %%%
+
+
+\begin{enumerate}
+
+\item {\bf Claims}
+    \item[] Question: Do the main claims made in the abstract and introduction accurately reflect the paper's contributions and scope?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the abstract and introduction do not include the claims made in the paper.
+        \item The abstract and/or introduction should clearly state the claims made, including the contributions made in the paper and important assumptions and limitations. A No or NA answer to this question will not be perceived well by the reviewers. 
+        \item The claims made should match theoretical and experimental results, and reflect how much the results can be expected to generalize to other settings. 
+        \item It is fine to include aspirational goals as motivation as long as it is clear that these goals are not attained by the paper. 
+    \end{itemize}
+
+\item {\bf Limitations}
+    \item[] Question: Does the paper discuss the limitations of the work performed by the authors?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper has no limitation while the answer No means that the paper has limitations, but those are not discussed in the paper. 
+        \item The authors are encouraged to create a separate "Limitations" section in their paper.
+        \item The paper should point out any strong assumptions and how robust the results are to violations of these assumptions (e.g., independence assumptions, noiseless settings, model well-specification, asymptotic approximations only holding locally). The authors should reflect on how these assumptions might be violated in practice and what the implications would be.
+        \item The authors should reflect on the scope of the claims made, e.g., if the approach was only tested on a few datasets or with a few runs. In general, empirical results often depend on implicit assumptions, which should be articulated.
+        \item The authors should reflect on the factors that influence the performance of the approach. For example, a facial recognition algorithm may perform poorly when image resolution is low or images are taken in low lighting. Or a speech-to-text system might not be used reliably to provide closed captions for online lectures because it fails to handle technical jargon.
+        \item The authors should discuss the computational efficiency of the proposed algorithms and how they scale with dataset size.
+        \item If applicable, the authors should discuss possible limitations of their approach to address problems of privacy and fairness.
+        \item While the authors might fear that complete honesty about limitations might be used by reviewers as grounds for rejection, a worse outcome might be that reviewers discover limitations that aren't acknowledged in the paper. The authors should use their best judgment and recognize that individual actions in favor of transparency play an important role in developing norms that preserve the integrity of the community. Reviewers will be specifically instructed to not penalize honesty concerning limitations.
+    \end{itemize}
+
+\item {\bf Theory Assumptions and Proofs}
+    \item[] Question: For each theoretical result, does the paper provide the full set of assumptions and a complete (and correct) proof?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not include theoretical results. 
+        \item All the theorems, formulas, and proofs in the paper should be numbered and cross-referenced.
+        \item All assumptions should be clearly stated or referenced in the statement of any theorems.
+        \item The proofs can either appear in the main paper or the supplemental material, but if they appear in the supplemental material, the authors are encouraged to provide a short proof sketch to provide intuition. 
+        \item Inversely, any informal proof provided in the core of the paper should be complemented by formal proofs provided in appendix or supplemental material.
+        \item Theorems and Lemmas that the proof relies upon should be properly referenced. 
+    \end{itemize}
+
+    \item {\bf Experimental Result Reproducibility}
+    \item[] Question: Does the paper fully disclose all the information needed to reproduce the main experimental results of the paper to the extent that it affects the main claims and/or conclusions of the paper (regardless of whether the code and data are provided or not)?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not include experiments.
+        \item If the paper includes experiments, a No answer to this question will not be perceived well by the reviewers: Making the paper reproducible is important, regardless of whether the code and data are provided or not.
+        \item If the contribution is a dataset and/or model, the authors should describe the steps taken to make their results reproducible or verifiable. 
+        \item Depending on the contribution, reproducibility can be accomplished in various ways. For example, if the contribution is a novel architecture, describing the architecture fully might suffice, or if the contribution is a specific model and empirical evaluation, it may be necessary to either make it possible for others to replicate the model with the same dataset, or provide access to the model. In general. releasing code and data is often one good way to accomplish this, but reproducibility can also be provided via detailed instructions for how to replicate the results, access to a hosted model (e.g., in the case of a large language model), releasing of a model checkpoint, or other means that are appropriate to the research performed.
+        \item While NeurIPS does not require releasing code, the conference does require all submissions to provide some reasonable avenue for reproducibility, which may depend on the nature of the contribution. For example
+        \begin{enumerate}
+            \item If the contribution is primarily a new algorithm, the paper should make it clear how to reproduce that algorithm.
+            \item If the contribution is primarily a new model architecture, the paper should describe the architecture clearly and fully.
+            \item If the contribution is a new model (e.g., a large language model), then there should either be a way to access this model for reproducing the results or a way to reproduce the model (e.g., with an open-source dataset or instructions for how to construct the dataset).
+            \item We recognize that reproducibility may be tricky in some cases, in which case authors are welcome to describe the particular way they provide for reproducibility. In the case of closed-source models, it may be that access to the model is limited in some way (e.g., to registered users), but it should be possible for other researchers to have some path to reproducing or verifying the results.
+        \end{enumerate}
+    \end{itemize}
+
+
+\item {\bf Open access to data and code}
+    \item[] Question: Does the paper provide open access to the data and code, with sufficient instructions to faithfully reproduce the main experimental results, as described in supplemental material?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that paper does not include experiments requiring code.
+        \item Please see the NeurIPS code and data submission guidelines (\url{https://nips.cc/public/guides/CodeSubmissionPolicy}) for more details.
+        \item While we encourage the release of code and data, we understand that this might not be possible, so “No” is an acceptable answer. Papers cannot be rejected simply for not including code, unless this is central to the contribution (e.g., for a new open-source benchmark).
+        \item The instructions should contain the exact command and environment needed to run to reproduce the results. See the NeurIPS code and data submission guidelines (\url{https://nips.cc/public/guides/CodeSubmissionPolicy}) for more details.
+        \item The authors should provide instructions on data access and preparation, including how to access the raw data, preprocessed data, intermediate data, and generated data, etc.
+        \item The authors should provide scripts to reproduce all experimental results for the new proposed method and baselines. If only a subset of experiments are reproducible, they should state which ones are omitted from the script and why.
+        \item At submission time, to preserve anonymity, the authors should release anonymized versions (if applicable).
+        \item Providing as much information as possible in supplemental material (appended to the paper) is recommended, but including URLs to data and code is permitted.
+    \end{itemize}
+
+
+\item {\bf Experimental Setting/Details}
+    \item[] Question: Does the paper specify all the training and test details (e.g., data splits, hyperparameters, how they were chosen, type of optimizer, etc.) necessary to understand the results?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not include experiments.
+        \item The experimental setting should be presented in the core of the paper to a level of detail that is necessary to appreciate the results and make sense of them.
+        \item The full details can be provided either with the code, in appendix, or as supplemental material.
+    \end{itemize}
+
+\item {\bf Experiment Statistical Significance}
+    \item[] Question: Does the paper report error bars suitably and correctly defined or other appropriate information about the statistical significance of the experiments?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not include experiments.
+        \item The authors should answer "Yes" if the results are accompanied by error bars, confidence intervals, or statistical significance tests, at least for the experiments that support the main claims of the paper.
+        \item The factors of variability that the error bars are capturing should be clearly stated (for example, train/test split, initialization, random drawing of some parameter, or overall run with given experimental conditions).
+        \item The method for calculating the error bars should be explained (closed form formula, call to a library function, bootstrap, etc.)
+        \item The assumptions made should be given (e.g., Normally distributed errors).
+        \item It should be clear whether the error bar is the standard deviation or the standard error of the mean.
+        \item It is OK to report 1-sigma error bars, but one should state it. The authors should preferably report a 2-sigma error bar than state that they have a 96\% CI, if the hypothesis of Normality of errors is not verified.
+        \item For asymmetric distributions, the authors should be careful not to show in tables or figures symmetric error bars that would yield results that are out of range (e.g. negative error rates).
+        \item If error bars are reported in tables or plots, The authors should explain in the text how they were calculated and reference the corresponding figures or tables in the text.
+    \end{itemize}
+
+\item {\bf Experiments Compute Resources}
+    \item[] Question: For each experiment, does the paper provide sufficient information on the computer resources (type of compute workers, memory, time of execution) needed to reproduce the experiments?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not include experiments.
+        \item The paper should indicate the type of compute workers CPU or GPU, internal cluster, or cloud provider, including relevant memory and storage.
+        \item The paper should provide the amount of compute required for each of the individual experimental runs as well as estimate the total compute. 
+        \item The paper should disclose whether the full research project required more compute than the experiments reported in the paper (e.g., preliminary or failed experiments that didn't make it into the paper). 
+    \end{itemize}
+    
+\item {\bf Code Of Ethics}
+    \item[] Question: Does the research conducted in the paper conform, in every respect, with the NeurIPS Code of Ethics \url{https://neurips.cc/public/EthicsGuidelines}?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the authors have not reviewed the NeurIPS Code of Ethics.
+        \item If the authors answer No, they should explain the special circumstances that require a deviation from the Code of Ethics.
+        \item The authors should make sure to preserve anonymity (e.g., if there is a special consideration due to laws or regulations in their jurisdiction).
+    \end{itemize}
+
+
+\item {\bf Broader Impacts}
+    \item[] Question: Does the paper discuss both potential positive societal impacts and negative societal impacts of the work performed?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that there is no societal impact of the work performed.
+        \item If the authors answer NA or No, they should explain why their work has no societal impact or why the paper does not address societal impact.
+        \item Examples of negative societal impacts include potential malicious or unintended uses (e.g., disinformation, generating fake profiles, surveillance), fairness considerations (e.g., deployment of technologies that could make decisions that unfairly impact specific groups), privacy considerations, and security considerations.
+        \item The conference expects that many papers will be foundational research and not tied to particular applications, let alone deployments. However, if there is a direct path to any negative applications, the authors should point it out. For example, it is legitimate to point out that an improvement in the quality of generative models could be used to generate deepfakes for disinformation. On the other hand, it is not needed to point out that a generic algorithm for optimizing neural networks could enable people to train models that generate Deepfakes faster.
+        \item The authors should consider possible harms that could arise when the technology is being used as intended and functioning correctly, harms that could arise when the technology is being used as intended but gives incorrect results, and harms following from (intentional or unintentional) misuse of the technology.
+        \item If there are negative societal impacts, the authors could also discuss possible mitigation strategies (e.g., gated release of models, providing defenses in addition to attacks, mechanisms for monitoring misuse, mechanisms to monitor how a system learns from feedback over time, improving the efficiency and accessibility of ML).
+    \end{itemize}
+    
+\item {\bf Safeguards}
+    \item[] Question: Does the paper describe safeguards that have been put in place for responsible release of data or models that have a high risk for misuse (e.g., pretrained language models, image generators, or scraped datasets)?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper poses no such risks.
+        \item Released models that have a high risk for misuse or dual-use should be released with necessary safeguards to allow for controlled use of the model, for example by requiring that users adhere to usage guidelines or restrictions to access the model or implementing safety filters. 
+        \item Datasets that have been scraped from the Internet could pose safety risks. The authors should describe how they avoided releasing unsafe images.
+        \item We recognize that providing effective safeguards is challenging, and many papers do not require this, but we encourage authors to take this into account and make a best faith effort.
+    \end{itemize}
+
+\item {\bf Licenses for existing assets}
+    \item[] Question: Are the creators or original owners of assets (e.g., code, data, models), used in the paper, properly credited and are the license and terms of use explicitly mentioned and properly respected?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not use existing assets.
+        \item The authors should cite the original paper that produced the code package or dataset.
+        \item The authors should state which version of the asset is used and, if possible, include a URL.
+        \item The name of the license (e.g., CC-BY 4.0) should be included for each asset.
+        \item For scraped data from a particular source (e.g., website), the copyright and terms of service of that source should be provided.
+        \item If assets are released, the license, copyright information, and terms of use in the package should be provided. For popular datasets, \url{paperswithcode.com/datasets} has curated licenses for some datasets. Their licensing guide can help determine the license of a dataset.
+        \item For existing datasets that are re-packaged, both the original license and the license of the derived asset (if it has changed) should be provided.
+        \item If this information is not available online, the authors are encouraged to reach out to the asset's creators.
+    \end{itemize}
+
+\item {\bf New Assets}
+    \item[] Question: Are new assets introduced in the paper well documented and is the documentation provided alongside the assets?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not release new assets.
+        \item Researchers should communicate the details of the dataset/code/model as part of their submissions via structured templates. This includes details about training, license, limitations, etc. 
+        \item The paper should discuss whether and how consent was obtained from people whose asset is used.
+        \item At submission time, remember to anonymize your assets (if applicable). You can either create an anonymized URL or include an anonymized zip file.
+    \end{itemize}
+
+\item {\bf Crowdsourcing and Research with Human Subjects}
+    \item[] Question: For crowdsourcing experiments and research with human subjects, does the paper include the full text of instructions given to participants and screenshots, if applicable, as well as details about compensation (if any)? 
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not involve crowdsourcing nor research with human subjects.
+        \item Including this information in the supplemental material is fine, but if the main contribution of the paper involves human subjects, then as much detail as possible should be included in the main paper. 
+        \item According to the NeurIPS Code of Ethics, workers involved in data collection, curation, or other labor should be paid at least the minimum wage in the country of the data collector. 
+    \end{itemize}
+
+\item {\bf Institutional Review Board (IRB) Approvals or Equivalent for Research with Human Subjects}
+    \item[] Question: Does the paper describe potential risks incurred by study participants, whether such risks were disclosed to the subjects, and whether Institutional Review Board (IRB) approvals (or an equivalent approval/review based on the requirements of your country or institution) were obtained?
+    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: \justificationTODO{}
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer NA means that the paper does not involve crowdsourcing nor research with human subjects.
+        \item Depending on the country in which research is conducted, IRB approval (or equivalent) may be required for any human subjects research. If you obtained IRB approval, you should clearly state this in the paper. 
+        \item We recognize that the procedures for this may vary significantly between institutions and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the guidelines for their institution. 
+        \item For initial submissions, do not include any information that would break anonymity (if applicable), such as the institution conducting the review.
+    \end{itemize}
+
+\end{enumerate}
+
+
+\end{document}

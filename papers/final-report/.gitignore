@@ -1,0 +1,18 @@
+# LaTeX build files (latexmk / pdflatex / bibtex)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+
+# Compiled report (rebuild with: latexmk -pdf neurips_2024.tex)
+neurips_2024.pdf
+
+# Local link that mirrors Overleaf's "final report/" image folder
+final report
