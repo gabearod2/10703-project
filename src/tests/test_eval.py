@@ -13,6 +13,8 @@
 11. no_op masking (default): 4-dim policy, env dim 0 always 0, other dims unchanged; old 5-dim checkpoints still
     load and get a 5-dim best response; mismatched --init_ckpt is rejected.
 10. --algo fsp: trains, snapshots to <run>/pool, the pool grows; nashconv --average and crossplay accept the pool.
+12. --pool_delta (delta-uniform FSP): draws only from the newest (1 - delta) of the pool, the window follows the growing
+    pool, delta = 0 reproduces the old uniform draws, and a run's pool keeps its delta in training, BRs and scoring.
 """
 import glob, json, os, sys, tempfile
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -226,6 +228,59 @@ def test_pool_opponent():
     print("PASS PoolOpponent (frozen copies, per-env member, kept per episode, uniform re-draw, reseed)")
 
 
+def test_pool_delta():
+    import json
+    env = TagVecEnv(1)
+    def member(s):
+        torch.manual_seed(s)
+        return GaussianActorCritic(env.obs_dim, env.act_dim, env.act_low, env.act_high, HID)
+    obs = np.random.randn(64, env.obs_dim).astype(np.float32)
+    new = PoolOpponent(seed=3, delta=0.0)
+    for s in range(5):
+        new.add(member(s))
+    new(obs)
+    assert np.array_equal(new.assign, np.random.default_rng(3).integers(5, size=64))   # delta 0 == the old draw rule
+
+    pool = PoolOpponent(seed=0, delta=0.5)
+    for s in range(4):
+        pool.add(member(s))
+    assert list(pool.active()) == [2, 3]
+    pool(obs); seen = set(pool.assign)
+    for _ in range(50):
+        pool.episode_end(np.ones(64, bool)); seen |= set(pool.assign)
+    assert seen == {2, 3}                                                           # only the newest half, both used
+    for s in range(4, 10):
+        pool.add(member(s))
+    pool.episode_end(np.ones(64, bool))
+    assert set(pool.assign) <= set(range(5, 10)) and list(pool.active()) == list(range(5, 10))   # window follows the pool
+    for bad in (-0.1, 1.0):
+        try:
+            PoolOpponent(delta=bad); raise AssertionError("expected ValueError")
+        except ValueError:
+            pass
+
+    d = tempfile.mkdtemp(); pdir = os.path.join(d, "pool"); os.makedirs(pdir)
+    for s in range(4):
+        torch.save(member(s).state_dict(), os.path.join(pdir, f"snap_{s:06d}.pt"))
+    assert PoolOpponent.from_dir(pdir).delta == 0.0                                 # no config.json: classic FSP
+    json.dump({"pool_delta": 0.75}, open(os.path.join(d, "config.json"), "w"))
+    assert PoolOpponent.from_dir(pdir).delta == 0.75 and list(PoolOpponent.from_dir(pdir).active()) == [3]
+    assert PoolOpponent.from_dir(pdir, delta=0.0).delta == 0.0                      # explicit override wins
+
+    args = T.get_args(["--algo", "fsp", "--pool_delta", "0.5", "--total_steps", "2048", "--num_envs", "4", "--num_steps", "32",
+                       "--snapshot_every", "4", "--hidden", *map(str, HID), "--eval_every", "0", "--out_dir", tempfile.mkdtemp()])
+    json.dump(vars(args), open(os.path.join(args.out_dir, "config.json"), "w"))
+    T.train(args)
+    r = exploit.nashconv(args.out_dir, br_steps=128, br_seeds=1, episodes=6, average=True,
+                         br_args="--num_envs 2 --num_steps 32")
+    assert "average of 2 of 4 snapshots (pool_delta 0.5)" in r["policy"], r["policy"]
+    try:
+        T.get_args(["--pool_delta", "1", "--out_dir", tempfile.mkdtemp()]); raise AssertionError("expected usage error")
+    except (SystemExit, ValueError):
+        pass
+    print("PASS pool_delta (newest window only, follows the pool, delta 0 unchanged, kept by from_dir and nashconv)")
+
+
 def test_per_env_roles_rollout():
     seen = []
 
@@ -275,7 +330,7 @@ def test_fsp_end_to_end():
             pass
     r = exploit.nashconv(args.out_dir, br_steps=128, br_seeds=1, episodes=6, average=True,
                          br_args="--num_envs 2 --num_steps 32")
-    assert "average of 4 snapshots" in r["policy"] and r["nashconv"] >= 0
+    assert "average of 4 of 4 snapshots" in r["policy"] and r["nashconv"] >= 0
     assert abs(r["nashconv"] - (r["adv"]["gap"] + r["good"]["gap"])) < 1e-9
     assert os.path.exists(os.path.join(args.out_dir, "exploit_avg", "exploitability.json"))
     cfg = json.load(open(os.path.join(r["adv"]["selected"]["run_dir"], "config.json")))
@@ -369,6 +424,6 @@ if __name__ == "__main__":
     test_load_and_make_opponent(); test_play_match_matches_evaluate(); test_opponent_gets_its_own_role_obs()
     test_train_vs_frozen_ckpt(); test_nashconv_smoke(); test_crossplay()
     test_zero_sum_and_share_vel(); test_env_flags_flow_through()
-    test_pool_opponent(); test_per_env_roles_rollout(); test_fsp_end_to_end(); test_mask_noop()
+    test_pool_opponent(); test_pool_delta(); test_per_env_roles_rollout(); test_fsp_end_to_end(); test_mask_noop()
     test_br_uses_checkpoint_action_transform()
     print("\nALL OK")

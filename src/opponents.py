@@ -87,19 +87,33 @@ class PoolOpponent:
     Training (fictitious self-play): `add(policy)` appends a frozen copy; collect_rollout calls `episode_end(done)`.
     Evaluation: `PoolOpponent.from_dir(<run>/pool)`; play_match gives each seat a copy and calls `reset_rng(seed)`, so a
     match is reproducible and the two seats of a mixture-vs-mixture match draw their members independently.
+
+    `delta` (delta-uniform sampling, Bansal et al. 2018): draw only from the most recent (1 - delta) fraction of the
+    members, i.e. indices floor(delta * n) .. n-1. delta = 0 is the classic uniform mixture over the whole history.
     """
-    def __init__(self, seed=0, deterministic=False, device="cpu"):
-        self.members, self.deterministic, self.device = [], deterministic, device
+    def __init__(self, seed=0, deterministic=False, device="cpu", delta=0.0):
+        if not 0.0 <= delta < 1.0:
+            raise ValueError(f"pool delta must be in [0, 1), got {delta}")
+        self.members, self.deterministic, self.device, self.delta = [], deterministic, device, float(delta)
         self.rng, self.assign = np.random.default_rng(seed), None
 
     @classmethod
-    def from_dir(cls, path, seed=0, deterministic=False, device="cpu"):
+    def from_dir(cls, path, seed=0, deterministic=False, device="cpu", delta=None):
+        """delta=None: use the pool_delta the run was trained with (<run>/config.json next to <run>/pool; 0 if absent),
+        so a pool directory always plays as the same average policy in training, best responses and cross-play."""
         files = pool_files(path)
         if not files:
             raise FileNotFoundError(f"no snap_*.pt checkpoints in {path}")
-        pool = cls(seed, deterministic, device)
+        pool = cls(seed, deterministic, device, pool_delta_of(path) if delta is None else delta)
         pool.members = [load_policy(f, device) for f in files]
         return pool
+
+    def active(self):
+        """Indices of the members currently drawn from."""
+        return range(int(self.delta * len(self.members)), len(self.members))
+
+    def _draw(self, size):
+        return self.rng.integers(int(self.delta * len(self.members)), len(self.members), size=size)
 
     def add(self, policy):
         m = copy.deepcopy(policy).to(self.device).eval()
@@ -116,13 +130,13 @@ class PoolOpponent:
     def episode_end(self, done):
         """Envs flagged in `done` start a new episode: draw a new member for each of them."""
         if self.assign is not None and done.any():
-            self.assign[done] = self.rng.integers(len(self.members), size=int(done.sum()))
+            self.assign[done] = self._draw(int(done.sum()))
 
     @torch.no_grad()
     def __call__(self, obs):
         n = obs.shape[0]
         if self.assign is None or len(self.assign) != n:
-            self.assign = self.rng.integers(len(self.members), size=n)
+            self.assign = self._draw(n)
         x = torch.as_tensor(obs, dtype=torch.float32, device=self.device)
         out = np.zeros((n, self.members[0].low.numel()), dtype=np.float32)
         for k in np.unique(self.assign):                      # one batched forward pass per member in use
@@ -139,6 +153,16 @@ class PoolOpponent:
 def pool_files(path):
     """Snapshot files of a pool directory, oldest first."""
     return sorted(glob.glob(os.path.join(path, "snap_*.pt")))
+
+
+def pool_delta_of(path):
+    """pool_delta recorded in the config.json of the run that owns pool directory `path` (0 for older runs)."""
+    import json
+    cfg = os.path.join(os.path.dirname(os.path.normpath(path)), "config.json")
+    if not os.path.exists(cfg):
+        return 0.0
+    with open(cfg) as f:
+        return float(json.load(f).get("pool_delta", 0.0) or 0.0)
 
 
 def is_pool(path):

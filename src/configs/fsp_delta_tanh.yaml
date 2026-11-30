@@ -1,0 +1,50 @@
+# Fictitious self-play with delta-uniform opponent sampling (Bansal et al. 2018, "Emergent Complexity via Multi-Agent
+# Competition"): the opponent is drawn only from the newest (1 - delta) fraction of snapshots, and the scored average
+# policy is the same window. delta 0 = runs/fsp_tanh (uniform over the whole history, incl. the random initial policy).
+# Everything else identical to configs/fsp_tanh.yaml (same budget, PPO settings, BR scoring).
+# 2 configs x 5 seeds = 10 trials, each scored twice (final policy + average policy).
+#   python sweep.py --config configs/fsp_delta_tanh.yaml --out_dir runs/fsp_delta_tanh --jobs 10
+grid:
+  pool_delta: [0.5, 0.9]              # newest half (~20 snapshots) / newest tenth (~4 snapshots, close to self-play)
+  ent_coef: [0.0]                     # same as runs/fsp_tanh (best of the entropy x clipping sweep)
+seeds: [0, 1, 2, 3, 4]
+fixed:
+  algo: fsp
+  snapshot_every: 100
+  action_transform: tanh
+  clip_coef: 0.2                      # best of runs/entropy_clip_tanh
+  penalty: none
+  clip_policy: true
+  lr: 0.00025
+  anneal_lr: true
+  num_envs: 16
+  num_steps: 128
+  num_minibatches: 8
+  update_epochs: 4
+  gamma: 0.99
+  gae_lambda: 0.95
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  norm_adv: true
+  clip_vloss: true
+  target_kl: null
+  hidden: [512, 512, 512]
+  total_steps: 8000000
+  zero_sum: true
+  share_vel: true
+  symmetric: true
+  max_cycles: 25
+  threads: 1
+  device: cpu
+br:
+  steps: 1000000
+  seeds: 4
+  seed: 10000
+  episodes: 200
+  eval_seed: 100000
+  report_seed: 200000
+  init: warm
+  args: '--ent_coef 0 --clip_coef 0.1 --penalty none'
+comparisons:
+  episodes: 200
+  seed: 300000

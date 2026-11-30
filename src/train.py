@@ -63,7 +63,7 @@ def _train(args, env, device):
     pool_dir = os.path.join(args.out_dir, "pool")
     if fsp:
         roles = np.arange(N) % 2                       # env i: learner is ADV if i is even, GOOD if odd
-        opponent = PoolOpponent(args.seed + 7, args.opponent_deterministic, device)
+        opponent = PoolOpponent(args.seed + 7, args.opponent_deterministic, device, delta=args.pool_delta)
 
     def snapshot(it):
         os.makedirs(pool_dir, exist_ok=True)
@@ -212,6 +212,9 @@ def argument_parser():
                         "learner (one role) with a uniformly drawn past snapshot of itself (the other role)")
     p.add_argument("--snapshot_every", type=int, default=None,
                    help="save a snapshot to <run>/pool/ every this many iterations (0 = off). Default: 50 for fsp, 0 for sp")
+    p.add_argument("--pool_delta", type=float, default=0.0,
+                   help="fsp: delta-uniform opponent sampling (Bansal et al. 2018), draw only from the newest (1 - delta) "
+                        "fraction of snapshots; 0 = uniform over the whole history. Also defines the scored average policy")
     p.add_argument("--opponent", choices=["random", "scripted", "ckpt", "pool"], default="random",
                    help="fixed opponent for --learner adv/good; ckpt = frozen checkpoint given by --opponent_ckpt; "
                         "pool = uniform mixture over the snapshots in the directory given by --opponent_ckpt")
@@ -240,6 +243,8 @@ def finalize_args(a):
         raise ValueError("--algo fsp trains both roles; do not combine it with --learner adv/good")
     if a.snapshot_every is None:
         a.snapshot_every = 50 if a.algo == "fsp" else 0
+    if not 0.0 <= a.pool_delta < 1.0:
+        raise ValueError("--pool_delta must be in [0, 1)")
     if a.algo == "fsp" and a.snapshot_every <= 0:
         raise ValueError("--algo fsp needs --snapshot_every > 0")
     if a.algo == "fsp" and a.num_envs < 2:
