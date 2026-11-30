@@ -1,0 +1,50 @@
+# Extra seeds for the penalty-only winners of runs/penalty_screen_tanh, which had 3 seeds (0-2) while clipping
+# and the follow-up had 5. Same settings and BR budget as the screen, seeds 3-4, so pooling the two sweeps gives
+# 5 seeds per method. Configs: 0 = KL 0.01, 1 = W2 action 0.0002, 2 = W2 movement 5e-5 (all clipping off).
+# 3 configs x 2 seeds = 6 trials (~2.5 h). No cross-play here: configs/tournament_tanh.yaml covers head to head.
+#   python sweep.py --config configs/penalty_extra_seeds_tanh.yaml --out_dir runs/penalty_extra_seeds_tanh --jobs 6 --no_comparisons
+grid: {}
+variants:
+  - grid: {penalty: [kl], penalty_target: [0.01]}
+  - grid: {penalty: [tanh-action], penalty_target: [0.0002]}
+  - grid: {penalty: [tanh-movement], penalty_target: [0.00005]}
+seeds: [3, 4]
+fixed:
+  action_transform: tanh
+  clip_policy: false
+  clip_coef: 0.2
+  ent_coef: 0.0
+  penalty_coef_init: 1.0
+  lr: 0.00025
+  anneal_lr: true
+  num_envs: 8
+  num_steps: 128
+  num_minibatches: 8
+  update_epochs: 4
+  gamma: 0.99
+  gae_lambda: 0.95
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  norm_adv: true
+  clip_vloss: true
+  target_kl: null
+  hidden: [512, 512, 512]
+  total_steps: 4000000
+  zero_sum: true
+  share_vel: true
+  symmetric: true
+  max_cycles: 25
+  threads: 1
+  device: cpu
+br:                                   # identical to the entropy x clipping sweep so NashConv is comparable
+  steps: 1000000
+  seeds: 4
+  seed: 10000
+  episodes: 200
+  eval_seed: 100000
+  report_seed: 200000
+  init: warm
+  args: '--ent_coef 0 --clip_coef 0.1 --penalty none'
+comparisons:
+  episodes: 200
+  seed: 300000

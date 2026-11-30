@@ -1,0 +1,48 @@
+# Head to head ACROSS methods (the sweeps' own cross-play only compares settings within one sweep).
+# Every chaser checkpoint plays every runner checkpoint (200 episodes, stochastic policies); cells are then
+# averaged over the 5 x 5 seed pairs of each method pair. No training: ~0.1 s per match, a few minutes in total.
+# Needs runs/penalty_extra_seeds_tanh (seeds 3-4 of the penalty-only methods) to finish first.
+#   python tournament.py --config configs/tournament_tanh.yaml --out_dir runs/tournament_tanh
+# Each source lists the sweep, its configuration index, the seeds to take from it, and the settings that
+# configuration must have (checked against <sweep>/configurations.json so a wrong index fails loudly).
+# FSP entries are the final policy, matching the method comparison chart.
+episodes: 200
+seed: 300000                         # same episode seed as the sweeps' cross-play
+seeds: [0, 1, 2, 3, 4]               # every method must supply exactly these
+methods:
+  - label: Clip 0.2
+    sources: [{sweep: entropy_clip_tanh, config: 7, seeds: [0, 1, 2, 3, 4],
+               expect: {clip_policy: true, clip_coef: 0.2, ent_coef: 0.0, penalty: none}}]
+  - label: Clip 0.2, ent 0.2
+    sources: [{sweep: entropy_clip_tanh, config: 13, seeds: [0, 1, 2, 3, 4],
+               expect: {clip_policy: true, clip_coef: 0.2, ent_coef: 0.2, penalty: none}}]
+  - label: KL
+    sources: [{sweep: penalty_screen_tanh, config: 1, seeds: [0, 1, 2],
+               expect: {clip_policy: false, penalty: kl, penalty_target: 0.01}},
+              {sweep: penalty_extra_seeds_tanh, config: 0, seeds: [3, 4],
+               expect: {clip_policy: false, penalty: kl, penalty_target: 0.01}}]
+  - label: KL + clip
+    sources: [{sweep: penalty_followup_tanh, config: 0, seeds: [0, 1, 2, 3, 4],
+               expect: {clip_policy: true, penalty: kl, penalty_target: 0.01}}]
+  - label: W2 action
+    sources: [{sweep: penalty_screen_tanh, config: 3, seeds: [0, 1, 2],
+               expect: {clip_policy: false, penalty: tanh-action, penalty_target: 0.0002}},
+              {sweep: penalty_extra_seeds_tanh, config: 1, seeds: [3, 4],
+               expect: {clip_policy: false, penalty: tanh-action, penalty_target: 0.0002}}]
+  - label: W2 action + clip
+    sources: [{sweep: penalty_followup_tanh, config: 1, seeds: [0, 1, 2, 3, 4],
+               expect: {clip_policy: true, penalty: tanh-action, penalty_target: 0.0002}}]
+  - label: W2 movement
+    sources: [{sweep: penalty_screen_tanh, config: 6, seeds: [0, 1, 2],
+               expect: {clip_policy: false, penalty: tanh-movement, penalty_target: 0.00005}},
+              {sweep: penalty_extra_seeds_tanh, config: 2, seeds: [3, 4],
+               expect: {clip_policy: false, penalty: tanh-movement, penalty_target: 0.00005}}]
+  - label: W2 movement + clip
+    sources: [{sweep: penalty_followup_tanh, config: 2, seeds: [0, 1, 2, 3, 4],
+               expect: {clip_policy: true, penalty: tanh-movement, penalty_target: 0.00005}}]
+  - label: FSP uniform
+    sources: [{sweep: fsp_tanh, config: 0, seeds: [0, 1, 2, 3, 4], expect: {algo: fsp}}]
+  - label: FSP δ=0.5
+    sources: [{sweep: fsp_delta_tanh, config: 0, seeds: [0, 1, 2, 3, 4], expect: {algo: fsp, pool_delta: 0.5}}]
+  - label: FSP δ=0.9
+    sources: [{sweep: fsp_delta_tanh, config: 1, seeds: [0, 1, 2, 3, 4], expect: {algo: fsp, pool_delta: 0.9}}]
