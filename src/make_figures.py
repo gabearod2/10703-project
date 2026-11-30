@@ -6,8 +6,10 @@ Poster figures, result tables and behavior grids from the tanh-policy sweeps.
     python make_figures.py --skip_behavior      # figures + tables only
     python make_figures.py --from_data          # rebuild figures/tables from results/data/*.csv (no runs/ needed)
 
-Reads   runs/{entropy_clip_tanh, fsp_tanh, penalty_screen_tanh, penalty_followup_tanh}
+Reads   runs/{entropy_clip_tanh, fsp_tanh, fsp_delta_tanh, penalty_screen_tanh, penalty_followup_tanh}
+        (trials, training logs, and each sweep's head-to-head cross-play: crossplay_configs.json)
 Writes  ../results/figures/*.{png,pdf}, ../results/data/*.csv, ../results/summary.md, ../results/behavior/*
+        ../results/figures/head_to_head_<sweep>.*, ../results/data/head_to_head_<sweep>.csv
 """
 import argparse, csv, glob, json, os, statistics as st
 from collections import defaultdict
@@ -20,7 +22,7 @@ import matplotlib.pyplot as plt
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNS = os.path.join(HERE, "runs")
 OUT = os.path.join(HERE, "..", "results")
-SWEEPS = ["entropy_clip_tanh", "fsp_tanh", "penalty_screen_tanh", "penalty_followup_tanh"]
+SWEEPS = ["entropy_clip_tanh", "fsp_tanh", "penalty_screen_tanh", "penalty_followup_tanh", "fsp_delta_tanh"]
 
 # Colors follow the entity across every figure. First three categorical slots of the reference palette
 # (validated all-pairs incl. colorblind), neutrals for baselines, one blue ramp for ordered clip values.
@@ -60,7 +62,8 @@ def collect():
             run = os.path.join(root, f"config_{i:03d}", f"seed_{seed}", "candidate")
             log = json.load(open(os.path.join(run, "training_log.json")))
             rows.append(dict(
-                sweep=sweep, config=i, seed=seed, algo=c["algo"], clip_policy=c["clip_policy"],
+                sweep=sweep, config=i, seed=seed, algo=c["algo"], pool_delta=c.get("pool_delta", 0.0),
+                clip_policy=c["clip_policy"],
                 clip_coef=c["clip_coef"], ent_coef=c["ent_coef"], penalty=c["penalty"],
                 penalty_target=c["penalty_target"] if c["penalty"] != "none" else "",
                 nashconv=float(t["nashconv"]), adv_gap=float(t["adv_gap"]), good_gap=float(t["good_gap"]),
@@ -86,7 +89,7 @@ def read_data():
     rows = []
     for sweep in SWEEPS:
         for r in csv.DictReader(open(os.path.join(OUT, "data", f"{sweep}.csv"))):
-            for k in ("nashconv", "adv_gap", "good_gap", "kl_per_update", "final_std", "clip_coef", "ent_coef"):
+            for k in ("nashconv", "adv_gap", "good_gap", "kl_per_update", "final_std", "clip_coef", "ent_coef", "pool_delta"):
                 r[k] = float(r[k])
             for k in ("nashconv_avg", "penalty_distance", "penalty_coef", "penalty_target"):
                 r[k] = float(r[k]) if r[k] != "" else ""
@@ -120,9 +123,21 @@ def methods(rows):
         ("W2 action\n+ clip", "tanh-action", pick("penalty_followup_tanh", penalty="tanh-action", clip_policy=True), "nashconv"),
         ("W2\nmovement", "tanh-movement", pick("penalty_screen_tanh", penalty="tanh-movement", penalty_target=0.00005), "nashconv"),
         ("W2 movement\n+ clip", "tanh-movement", pick("penalty_followup_tanh", penalty="tanh-movement", clip_policy=True), "nashconv"),
-        ("FSP\n(final)", "fsp", pick("fsp_tanh"), "nashconv"),
-        ("FSP\n(average)", "fsp", pick("fsp_tanh"), "nashconv_avg"),
+        ("FSP\nuniform", "fsp", pick("fsp_tanh"), "nashconv"),
+        ("FSP\nδ=0.5", "fsp", pick("fsp_delta_tanh", pool_delta=0.5), "nashconv"),
+        ("FSP\nδ=0.9", "fsp", pick("fsp_delta_tanh", pool_delta=0.9), "nashconv"),
     ]
+
+
+def fsp_rows(rows):
+    """Every FSP variant, final and average policy: (label, rows, key)."""
+    def pick(sweep, **kw):
+        return [r for r in rows if r["sweep"] == sweep and all(r[k] == v for k, v in kw.items())]
+    out = []
+    for lab, rs in (("uniform (δ=0)", pick("fsp_tanh")), ("δ=0.5", pick("fsp_delta_tanh", pool_delta=0.5)),
+                    ("δ=0.9", pick("fsp_delta_tanh", pool_delta=0.9))):
+        out += [(f"FSP {lab}, final policy", rs, "nashconv"), (f"FSP {lab}, average policy", rs, "nashconv_avg")]
+    return out
 
 
 def save(fig, name):
@@ -195,7 +210,7 @@ def fig_penalty_matched_kl(rows):
 
 def fig_methods(rows):
     ms_ = methods(rows)
-    fig, ax = plt.subplots(figsize=(11.5, 5))
+    fig, ax = plt.subplots(figsize=(12.5, 5))
     rng = np.random.default_rng(1)
     for i, (lab, fam, rs, key) in enumerate(ms_):
         v = [r[key] for r in rs]
@@ -207,7 +222,7 @@ def fig_methods(rows):
     ax.set_xticks(range(len(ms_)), [m[0] for m in ms_], fontsize=10)
     ax.set_ylabel("NashConv (lower is better)"); ax.set_ylim(0, max(max(r[m[3]] for r in m[2]) for m in ms_) * 1.18)
     ax.grid(axis="x", visible=False)
-    ax.set_title("Trust region comparison (self-play PPO, tanh policy, entropy 0)", loc="left", color=INK)
+    ax.set_title("Trust region comparison (tanh policy, entropy 0; FSP bars = final policy)", loc="left", color=INK)
     save(fig, "method_comparison")
 
 
@@ -245,8 +260,106 @@ def fig_saturation(rows):
     save(fig, "w2_saturation")
 
 
+# --------------------------------------------------------------------------------------- head to head
+PEN_SHORT = {"kl": "KL", "tanh-action": "W2 action", "tanh-movement": "W2 movement"}
+
+
+def config_label(sweep, c):
+    if c["algo"] == "fsp":
+        return f"FSP δ={c.get('pool_delta', 0.0):g}"
+    if c["penalty"] != "none":
+        return f"{PEN_SHORT[c['penalty']]} {c['penalty_target']:g}" + (" + clip" if c["clip_policy"] else "")
+    return f"clip {c['clip_coef']:g}, ent {c['ent_coef']:g}"
+
+
+def head_to_head_collect():
+    """Each sweep's cross-play (every chaser seed vs every runner seed, 200 episodes per pair), averaged per
+    configuration by the sweep itself (runs/<sweep>/crossplay_configs.json). Written as a long CSV per sweep."""
+    out = {}
+    os.makedirs(os.path.join(OUT, "data"), exist_ok=True)
+    for sweep in SWEEPS:
+        path = os.path.join(RUNS, sweep, "crossplay_configs.json")
+        if not os.path.exists(path):
+            continue
+        d = json.load(open(path))
+        cfgs = json.load(open(os.path.join(RUNS, sweep, "configurations.json")))
+        labels = [config_label(sweep, cfgs[i]) for i in d["configuration_ids"]]
+        M, counts = np.array(d["chaser_return"]), np.array(d["seed_pair_counts"])
+        out[sweep] = (labels, M, counts)
+        with open(os.path.join(OUT, "data", f"head_to_head_{sweep}.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["chaser_config", "runner_config", "chaser_label", "runner_label", "chaser_return", "seed_pairs"])
+            for i, ci in enumerate(d["configuration_ids"]):
+                for j, cj in enumerate(d["configuration_ids"]):
+                    w.writerow([ci, cj, labels[i], labels[j], M[i, j], counts[i, j]])
+    return out
+
+
+def head_to_head_read():
+    out = {}
+    for sweep in SWEEPS:
+        path = os.path.join(OUT, "data", f"head_to_head_{sweep}.csv")
+        if not os.path.exists(path):
+            continue
+        rs = list(csv.DictReader(open(path)))
+        ids = sorted({int(r["chaser_config"]) for r in rs})
+        pos = {c: k for k, c in enumerate(ids)}
+        labels, M, counts = [""] * len(ids), np.zeros((len(ids), len(ids))), np.zeros((len(ids), len(ids)), int)
+        for r in rs:
+            i, j = pos[int(r["chaser_config"])], pos[int(r["runner_config"])]
+            labels[i] = r["chaser_label"]; M[i, j] = float(r["chaser_return"]); counts[i, j] = int(r["seed_pairs"])
+        out[sweep] = (labels, M, counts)
+    return out
+
+
+def strength(M):
+    """Per configuration: mean chaser return it earns as chaser (vs every runner config, higher = better chaser),
+    mean chaser return it concedes as runner (vs every chaser config, lower = better runner), and attack - conceded."""
+    attack, conceded = M.mean(axis=1), M.mean(axis=0)
+    return attack, conceded, attack - conceded
+
+
+H2H_TITLE = {"entropy_clip_tanh": "Entropy × clipping", "penalty_screen_tanh": "Penalty screen (clipping off)",
+             "penalty_followup_tanh": "Penalty follow-up", "fsp_delta_tanh": "FSP with δ-uniform opponents",
+             "fsp_tanh": "FSP (uniform)"}
+
+
+def fig_head_to_head(h2h):
+    from matplotlib.colors import LinearSegmentedColormap
+    cmap = LinearSegmentedColormap.from_list("blue_seq", ["#f4f8fd", "#9ec5f0", "#2a78d6", "#123f7a"])
+    for sweep, (labels, M, counts) in h2h.items():
+        k = len(labels)
+        if k < 2:
+            continue
+        size = max(4.5, 0.42 * k + 2.5)
+        fig, ax = plt.subplots(figsize=(size + 1.6, size))
+        im = ax.imshow(M, cmap=cmap, vmin=M.min(), vmax=M.max())
+        ax.grid(False)
+        fs = 10 if k <= 6 else 8 if k <= 10 else 5.5
+        mid = (M.min() + M.max()) / 2
+        for i in range(k):
+            for j in range(k):
+                ax.text(j, i, f"{M[i, j]:.1f}", ha="center", va="center", fontsize=fs,
+                        color="white" if M[i, j] > mid else INK)
+        ax.set_xticks(range(k), labels, rotation=45, ha="right", fontsize=fs + 1)
+        ax.set_yticks(range(k), labels, fontsize=fs + 1)
+        ax.set_xlabel("runner policy (column)"); ax.set_ylabel("chaser policy (row)")
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        cb = fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
+        cb.set_label("chaser return (runner gets the negative)")
+        cb.outline.set_visible(False)
+        import textwrap
+        n = int(counts.min())
+        note = textwrap.fill(f"Mean over all {n} chaser-seed × runner-seed pairs per cell, 200 episodes each, stochastic "
+                             "policies. Higher = chaser wins more; a strong runner's column is light.", int(11 * size))
+        ax.set_title(f"Head to head: {H2H_TITLE.get(sweep, sweep)}", loc="left", color=INK, pad=12 + 11 * note.count("\n") + 14)
+        ax.text(0, 1.01, note, transform=ax.transAxes, ha="left", va="bottom", fontsize=9, color=INK2)
+        save(fig, f"head_to_head_{sweep}")
+
+
 # --------------------------------------------------------------------------------------------- tables
-def summary(rows):
+def summary(rows, h2h=None):
     L = ["# Results (tanh policy, self-play PPO on 1v1 Simple Tag)", "",
          "Generated by `src/make_figures.py`; per-policy rows in `data/`. NashConv: 4 warm-started best-response seeds",
          "x 1M steps per role, 200 episodes. Lower is better. `mean ± sd` over training seeds.", ""]
@@ -277,6 +390,33 @@ def summary(rows):
                      f"{st.median(r['kl_per_update'] for r in v):.4f} | {st.mean(r['final_std'] for r in v):.2f} |")
     L += ["", "KL / update: median over the second half of training. W2 penalties are measured on the squashed",
           "(tanh) actions; their targets are smaller than KL's because the distances are smaller at equal step size.", ""]
+
+    L += ["## FSP variants (5 seeds)", "",
+          "δ-uniform opponent sampling (Bansal et al. 2018): opponents and the scored average policy use only the newest",
+          "(1 - δ) of the ~40 snapshots. δ = 0 is classic FSP. Same budget and PPO settings (clip 0.2, ent 0) throughout.", "",
+          "| Variant | NashConv | Per seed |", "|---|---|---|"]
+    for lab, rs, key in fsp_rows(rows):
+        v = [r[key] for r in rs]; m, s = ms(v)
+        L.append(f"| {lab} | {m:.1f} ± {s:.1f} | {', '.join(f'{x:.1f}' for x in v)} |")
+    L.append("")
+
+    if h2h:
+        L += ["## Head to head (cross-play within each sweep)", "",
+              "Every chaser seed of one configuration plays every runner seed of another (200 episodes per pair, stochastic",
+              "policies); cells are mean chaser return (zero-sum). Matrices: `figures/head_to_head_<sweep>.png`,",
+              "`data/head_to_head_<sweep>.csv`. Per configuration: **as chaser** = mean return earned against every runner",
+              "config (higher = better chaser); **conceded as runner** = mean chaser return allowed against every chaser",
+              "config (lower = better runner); **net** = the difference. Sorted by net. These rank policies against each",
+              "other, not against a best response, so they complement NashConv rather than replace it.", ""]
+        for sweep, (labels, M, _) in h2h.items():
+            if len(labels) < 2:
+                continue
+            att, con, net = strength(M)
+            L += [f"### {H2H_TITLE.get(sweep, sweep)}", "", "| Configuration | As chaser | Conceded as runner | Net |",
+                  "|---|---|---|---|"]
+            for i in np.argsort(-net):
+                L.append(f"| {labels[i]} | {att[i]:.1f} | {con[i]:.1f} | {net[i]:+.1f} |")
+            L.append("")
     open(os.path.join(OUT, "summary.md"), "w").write("\n".join(L))
     print("saved summary.md")
 
@@ -361,13 +501,13 @@ def main():
     p.add_argument("--seed", type=int, default=2024)
     a = p.parse_args()
     if a.from_data:
-        rows = read_data()
+        rows, h2h = read_data(), head_to_head_read()
     else:
-        rows = collect(); write_data(rows)
-    fig_entropy(rows); fig_penalty_matched_kl(rows); fig_methods(rows)
+        rows, h2h = collect(), head_to_head_collect(); write_data(rows)
+    fig_entropy(rows); fig_penalty_matched_kl(rows); fig_methods(rows); fig_head_to_head(h2h)
     if not a.from_data:
         fig_saturation(rows)
-    summary(rows)
+    summary(rows, h2h)
     if not (a.from_data or a.skip_behavior):
         behavior(rows, a.episodes, a.seed)
 
