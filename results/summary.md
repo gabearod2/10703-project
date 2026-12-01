@@ -8,11 +8,11 @@ x 1M steps per role, 200 episodes. Lower is better. `mean ± sd` over training s
 | Method | NashConv | Seeds | Per seed |
 |---|---|---|---|
 | Clip 0.2 | 2.9 ± 2.1 | 5 | 2.2, 2.7, 0.0, 5.1, 4.6 |
-| KL | 1.9 ± 0.6 | 3 | 1.4, 2.5, 1.9 |
+| KL | 2.1 ± 0.5 | 5 | 1.4, 2.5, 1.9, 2.6, 2.2 |
 | KL + clip | 4.9 ± 3.3 | 5 | 7.9, 1.5, 2.7, 3.6, 8.9 |
-| W2 action | 8.4 ± 7.2 | 3 | 16.7, 3.9, 4.5 |
+| W2 action | 8.9 ± 6.4 | 5 | 16.7, 3.9, 4.5, 15.1, 4.1 |
 | W2 action + clip | 6.4 ± 8.8 | 5 | 1.4, 1.6, 6.6, 21.6, 0.7 |
-| W2 movement | 13.3 ± 5.9 | 3 | 9.1, 10.8, 20.0 |
+| W2 movement | 16.6 ± 6.5 | 5 | 9.1, 10.8, 20.0, 18.4, 24.6 |
 | W2 movement + clip | 12.2 ± 8.4 | 5 | 17.6, 23.1, 4.1, 4.0, 12.4 |
 | FSP uniform | 30.9 ± 23.2 | 5 | 15.9, 61.7, 35.8, 1.1, 39.7 |
 | FSP δ=0.5 | 28.8 ± 20.9 | 5 | 16.1, 12.2, 25.9, 64.8, 25.0 |
@@ -31,12 +31,12 @@ x 1M steps per role, 200 episodes. Lower is better. `mean ± sd` over training s
 | Sweep | Penalty | Target | Clip | NashConv | Seeds | KL / update | Final std |
 |---|---|---|---|---|---|---|---|
 | penalty_screen | kl | 0.003 | off | 8.3 ± 3.0 | 3 | 0.0029 | 0.66 |
-| penalty_screen | kl | 0.01 | off | 1.9 ± 0.6 | 3 | 0.0089 | 0.95 |
+| penalty_screen | kl | 0.01 | off | 2.1 ± 0.5 | 5 | 0.0089 | 0.95 |
 | penalty_screen | kl | 0.03 | off | 9.3 ± 2.7 | 3 | 0.0249 | 1.16 |
-| penalty_screen | tanh-action | 0.0002 | off | 8.4 ± 7.2 | 3 | 0.0144 | 0.56 |
+| penalty_screen | tanh-action | 0.0002 | off | 8.9 ± 6.4 | 5 | 0.0144 | 0.55 |
 | penalty_screen | tanh-action | 0.0007 | off | 15.4 ± 0.2 | 3 | 0.7854 | 0.29 |
 | penalty_screen | tanh-action | 0.002 | off | 4.9 ± 6.6 | 3 | 16.1997 | 0.13 |
-| penalty_screen | tanh-movement | 5e-05 | off | 13.3 ± 5.9 | 3 | 0.0027 | 0.53 |
+| penalty_screen | tanh-movement | 5e-05 | off | 16.6 ± 6.5 | 5 | 0.0029 | 0.52 |
 | penalty_screen | tanh-movement | 0.00015 | off | 17.9 ± 8.2 | 3 | 0.0149 | 0.50 |
 | penalty_screen | tanh-movement | 0.0005 | off | 12.9 ± 11.5 | 3 | 2.9864 | 0.22 |
 | penalty_followup | kl | 0.01 | 0.2 | 4.9 ± 3.3 | 5 | 0.0095 | 0.30 |
@@ -127,3 +127,19 @@ other, not against a best response, so they complement NashConv rather than repl
 |---|---|---|---|
 | FSP δ=0.9 | 32.4 | 30.1 | +2.3 |
 | FSP δ=0.5 | 30.1 | 32.4 | -2.3 |
+
+### Across methods (5 seeds each)
+
+| Configuration | As chaser | Conceded as runner | Net |
+|---|---|---|---|
+| W2 action | 31.0 | 23.6 | +7.4 |
+| Clip 0.2 | 31.0 | 24.8 | +6.1 |
+| KL + clip | 29.9 | 24.2 | +5.6 |
+| W2 movement + clip | 28.3 | 23.9 | +4.4 |
+| W2 action + clip | 29.7 | 25.5 | +4.2 |
+| W2 movement | 28.4 | 24.2 | +4.2 |
+| FSP δ=0.9 | 28.2 | 27.1 | +1.1 |
+| KL | 19.6 | 19.0 | +0.6 |
+| FSP δ=0.5 | 26.3 | 28.7 | -2.4 |
+| FSP uniform | 19.6 | 33.5 | -13.9 |
+| Clip 0.2, ent 0.2 | 4.6 | 22.0 | -17.4 |

@@ -8,6 +8,8 @@ Poster figures, result tables and behavior grids from the tanh-policy sweeps.
 
 Reads   runs/{entropy_clip_tanh, fsp_tanh, fsp_delta_tanh, penalty_screen_tanh, penalty_followup_tanh}
         (trials, training logs, and each sweep's head-to-head cross-play: crossplay_configs.json)
+        runs/penalty_extra_seeds_tanh (seeds 3-4, pooled into penalty_screen_tanh's matching configurations)
+        runs/tournament_tanh (cross-method head to head -> head_to_head_tournament_tanh.*)
 Writes  ../results/figures/*.{png,pdf}, ../results/data/*.csv, ../results/summary.md, ../results/behavior/*
         ../results/figures/head_to_head_<sweep>.*, ../results/data/head_to_head_<sweep>.csv
 """
@@ -23,6 +25,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RUNS = os.path.join(HERE, "runs")
 OUT = os.path.join(HERE, "..", "results")
 SWEEPS = ["entropy_clip_tanh", "fsp_tanh", "penalty_screen_tanh", "penalty_followup_tanh", "fsp_delta_tanh"]
+# Extra training seeds for some configurations of another sweep: their rows are folded into that sweep under the
+# matching configuration index (settings must be identical apart from seed/out_dir), so every table and figure pools them.
+EXTRA_SEEDS = {"penalty_extra_seeds_tanh": "penalty_screen_tanh"}
+TOURNAMENT = "tournament_tanh"   # cross-method head to head (tournament.py); configuration = method index
 
 # Colors follow the entity across every figure. First three categorical slots of the reference palette
 # (validated all-pairs incl. colorblind), neutrals for baselines, one blue ramp for ordered clip values.
@@ -48,18 +54,28 @@ def late_median(log, key):
     return float(np.median(v)) if v else float("nan")
 
 
+def _same_settings(a, b):
+    # keys present in only one (options added to the code after a sweep ran, e.g. pool_delta) are ignored
+    skip = {"seed", "out_dir"} | (set(a) ^ set(b))
+    return {k: v for k, v in a.items() if k not in skip} == {k: v for k, v in b.items() if k not in skip}
+
+
 def collect():
     """One row per trained policy, with its settings, scores and training diagnostics."""
     rows = []
-    for sweep in SWEEPS:
-        root = os.path.join(RUNS, sweep)
+    sources = [(s, s) for s in SWEEPS] + [(e, t) for e, t in EXTRA_SEEDS.items() if os.path.isdir(os.path.join(RUNS, e))]
+    for src, sweep in sources:
+        root = os.path.join(RUNS, src)
         cfgs = json.load(open(os.path.join(root, "configurations.json")))
+        target = json.load(open(os.path.join(RUNS, sweep, "configurations.json")))
         for t in csv.DictReader(open(os.path.join(root, "trials.csv"))):
             if t["status"] != "complete":
                 continue
             i, seed = int(t["configuration"]), int(t["seed"])
             c = cfgs[i]
-            run = os.path.join(root, f"config_{i:03d}", f"seed_{seed}", "candidate")
+            if src != sweep:   # map onto the target sweep's configuration with identical settings
+                i = next(k for k, tc in enumerate(target) if _same_settings(tc, c))
+            run = os.path.join(root, f"config_{int(t['configuration']):03d}", f"seed_{seed}", "candidate")
             log = json.load(open(os.path.join(run, "training_log.json")))
             rows.append(dict(
                 sweep=sweep, config=i, seed=seed, algo=c["algo"], pool_delta=c.get("pool_delta", 0.0),
@@ -284,20 +300,29 @@ def head_to_head_collect():
         d = json.load(open(path))
         cfgs = json.load(open(os.path.join(RUNS, sweep, "configurations.json")))
         labels = [config_label(sweep, cfgs[i]) for i in d["configuration_ids"]]
-        M, counts = np.array(d["chaser_return"]), np.array(d["seed_pair_counts"])
-        out[sweep] = (labels, M, counts)
-        with open(os.path.join(OUT, "data", f"head_to_head_{sweep}.csv"), "w", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["chaser_config", "runner_config", "chaser_label", "runner_label", "chaser_return", "seed_pairs"])
-            for i, ci in enumerate(d["configuration_ids"]):
-                for j, cj in enumerate(d["configuration_ids"]):
-                    w.writerow([ci, cj, labels[i], labels[j], M[i, j], counts[i, j]])
+        out[sweep] = _write_h2h(sweep, d, labels)
+    path = os.path.join(RUNS, TOURNAMENT, "crossplay_configs.json")
+    if os.path.exists(path):
+        d = json.load(open(path))
+        names = {m["index"]: m["label"] for m in json.load(open(os.path.join(RUNS, TOURNAMENT, "methods.json")))["methods"]}
+        out[TOURNAMENT] = _write_h2h(TOURNAMENT, d, [names[i] for i in d["configuration_ids"]])
     return out
+
+
+def _write_h2h(sweep, d, labels):
+    M, counts = np.array(d["chaser_return"]), np.array(d["seed_pair_counts"])
+    with open(os.path.join(OUT, "data", f"head_to_head_{sweep}.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["chaser_config", "runner_config", "chaser_label", "runner_label", "chaser_return", "seed_pairs"])
+        for i, ci in enumerate(d["configuration_ids"]):
+            for j, cj in enumerate(d["configuration_ids"]):
+                w.writerow([ci, cj, labels[i], labels[j], M[i, j], counts[i, j]])
+    return labels, M, counts
 
 
 def head_to_head_read():
     out = {}
-    for sweep in SWEEPS:
+    for sweep in SWEEPS + [TOURNAMENT]:
         path = os.path.join(OUT, "data", f"head_to_head_{sweep}.csv")
         if not os.path.exists(path):
             continue
@@ -321,7 +346,7 @@ def strength(M):
 
 H2H_TITLE = {"entropy_clip_tanh": "Entropy × clipping", "penalty_screen_tanh": "Penalty screen (clipping off)",
              "penalty_followup_tanh": "Penalty follow-up", "fsp_delta_tanh": "FSP with δ-uniform opponents",
-             "fsp_tanh": "FSP (uniform)"}
+             "fsp_tanh": "FSP (uniform)", TOURNAMENT: "Across methods (5 seeds each)"}
 
 
 def fig_head_to_head(h2h):
