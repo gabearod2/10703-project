@@ -1,0 +1,898 @@
+{
+ "Clip 0.2": [
+  {
+   "learned_c": 0.8267005952110047,
+   "learned_r": 1.3545765493303783,
+   "peer_c": -0.2632011450018326,
+   "peer_r": 8.053799027378728,
+   "se_c": 0.508720795563263,
+   "se_r": 0.8889758259130399,
+   "self_value": 31.577456448463607,
+   "peer_c_from": "Clip 0.2 | seed 3",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 3",
+   "label": "Clip 0.2 | seed 0"
+  },
+  {
+   "learned_c": 1.7566424677500656,
+   "learned_r": 0.9119281243337873,
+   "peer_c": -0.06860878301718366,
+   "peer_r": 11.113821536300183,
+   "se_c": 0.562424136167304,
+   "se_r": 0.7415418080395677,
+   "self_value": 31.249273572271115,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 0",
+   "peer_r_from": "KL | seed 0",
+   "label": "Clip 0.2 | seed 1"
+  },
+  {
+   "learned_c": 0.0,
+   "learned_r": 0.0,
+   "peer_c": -0.6890338785053609,
+   "peer_r": 13.483068223284688,
+   "se_c": 0.4968785781793662,
+   "se_r": 0.7847845369593418,
+   "self_value": 32.79151329034324,
+   "peer_c_from": "Clip 0.2 | seed 3",
+   "peer_r_from": "KL | seed 0",
+   "label": "Clip 0.2 | seed 2"
+  },
+  {
+   "learned_c": 1.1631465000240127,
+   "learned_r": 3.9434487431053995,
+   "peer_c": -0.8353348759967012,
+   "peer_r": 11.225420007445239,
+   "se_c": 0.5434096654645336,
+   "se_r": 0.7781449066545019,
+   "self_value": 31.433301087167,
+   "peer_c_from": "W2 action | seed 1",
+   "peer_r_from": "KL | seed 2",
+   "label": "Clip 0.2 | seed 3"
+  },
+  {
+   "learned_c": 3.018451855483363,
+   "learned_r": 1.6148137867891599,
+   "peer_c": -0.14710494231426127,
+   "peer_r": 15.120970270116812,
+   "se_c": 0.5804932252808042,
+   "se_r": 0.7824216774711628,
+   "self_value": 33.5962512836064,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 0",
+   "peer_r_from": "KL | seed 1",
+   "label": "Clip 0.2 | seed 4"
+  }
+ ],
+ "Clip 0.2, ent 0.2": [
+  {
+   "learned_c": 40.89858952070237,
+   "learned_r": 6.811836853576823,
+   "peer_c": 37.27539356312004,
+   "peer_r": 4.698148051014577,
+   "se_c": 0.7077886723510433,
+   "se_r": 0.3876768605342301,
+   "self_value": 7.154977716002322,
+   "peer_c_from": "FSP uniform | seed 1",
+   "peer_r_from": "FSP tuned clip 0.3 ent 0.01 | seed 0",
+   "label": "Clip 0.2, ent 0.2 | seed 0"
+  },
+  {
+   "learned_c": 41.590672748469515,
+   "learned_r": 6.241601218292199,
+   "peer_c": 37.47632298452538,
+   "peer_r": 4.126173147886279,
+   "se_c": 0.7318605686258682,
+   "se_r": 0.3799140216177585,
+   "self_value": 6.559049265804686,
+   "peer_c_from": "FSP uniform | seed 1",
+   "peer_r_from": "W2 movement + clip | seed 3",
+   "label": "Clip 0.2, ent 0.2 | seed 1"
+  },
+  {
+   "learned_c": 41.6592700114334,
+   "learned_r": 6.937418479203479,
+   "peer_c": 38.25924989928498,
+   "peer_r": 4.420549819019325,
+   "se_c": 0.745810997945414,
+   "se_r": 0.37085104518476664,
+   "self_value": 6.8759678149595205,
+   "peer_c_from": "FSP uniform | seed 1",
+   "peer_r_from": "W2 movement + clip | seed 3",
+   "label": "Clip 0.2, ent 0.2 | seed 2"
+  },
+  {
+   "learned_c": 41.040875747822575,
+   "learned_r": 6.153552882827353,
+   "peer_c": 36.48684900302099,
+   "peer_r": 4.735135373917583,
+   "se_c": 0.7052890188932134,
+   "se_r": 0.3916430194086494,
+   "self_value": 7.063376901776472,
+   "peer_c_from": "FSP uniform | seed 1",
+   "peer_r_from": "FSP tuned clip 0.3 ent 0.01 | seed 0",
+   "label": "Clip 0.2, ent 0.2 | seed 3"
+  },
+  {
+   "learned_c": 42.38281324286945,
+   "learned_r": 6.126692054582527,
+   "peer_c": 37.593681021804656,
+   "peer_r": 4.6232396150051605,
+   "se_c": 0.7147212564601719,
+   "se_r": 0.3900593027896411,
+   "self_value": 6.962547574472497,
+   "peer_c_from": "FSP uniform | seed 1",
+   "peer_r_from": "FSP tuned clip 0.3 ent 0.01 | seed 0",
+   "label": "Clip 0.2, ent 0.2 | seed 4"
+  }
+ ],
+ "KL": [
+  {
+   "learned_c": 1.3740831612318267,
+   "learned_r": 0.0,
+   "peer_c": -0.5621945960029007,
+   "peer_r": 13.948470356055175,
+   "se_c": 0.4595804472765728,
+   "se_r": 1.0074197734729884,
+   "self_value": 24.337839439442195,
+   "peer_c_from": "KL | seed 2",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "KL | seed 0"
+  },
+  {
+   "learned_c": 2.481534359433354,
+   "learned_r": 0.0,
+   "peer_c": 0.09399915372491523,
+   "peer_r": 10.68797033491965,
+   "se_c": 0.5011503158505058,
+   "se_r": 1.0220649655007024,
+   "self_value": 24.00565791502649,
+   "peer_c_from": "KL | seed 3",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "KL | seed 1"
+  },
+  {
+   "learned_c": 0.9526948365842713,
+   "learned_r": 0.9365845508145867,
+   "peer_c": 0.4693666224887711,
+   "peer_r": 14.152534672121073,
+   "se_c": 0.5219376774604311,
+   "se_r": 1.002672464027466,
+   "self_value": 25.81643175476248,
+   "peer_c_from": "KL | seed 0",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "KL | seed 2"
+  },
+  {
+   "learned_c": 0.23583634903565454,
+   "learned_r": 2.3295798794270546,
+   "peer_c": -0.9293461946717725,
+   "peer_r": 9.866520570059947,
+   "se_c": 0.530032647600568,
+   "se_r": 1.118947549627099,
+   "self_value": 24.20269655399269,
+   "peer_c_from": "KL | seed 4",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 3",
+   "label": "KL | seed 3"
+  },
+  {
+   "learned_c": 0.7064474351867105,
+   "learned_r": 1.4705949734104813,
+   "peer_c": 0.5283292126581655,
+   "peer_r": 10.012423727932445,
+   "se_c": 0.4839542128910546,
+   "se_r": 1.0642459948463863,
+   "self_value": 23.100584943871247,
+   "peer_c_from": "KL | seed 1",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 3",
+   "label": "KL | seed 4"
+  }
+ ],
+ "KL + clip": [
+  {
+   "learned_c": 0.0,
+   "learned_r": 7.888434786041035,
+   "peer_c": 0.9957593680966965,
+   "peer_r": 11.258215557174408,
+   "se_c": 0.5345195635685549,
+   "se_r": 0.7452804924977185,
+   "self_value": 30.43906585774594,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "KL | seed 3",
+   "label": "KL + clip | seed 0"
+  },
+  {
+   "learned_c": 1.1317183288116937,
+   "learned_r": 0.33389363734051614,
+   "peer_c": 0.48922224259443464,
+   "peer_r": 12.432798289955826,
+   "se_c": 0.5431924620217248,
+   "se_r": 0.7251582049964665,
+   "self_value": 31.098844879581854,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 0",
+   "peer_r_from": "KL | seed 4",
+   "label": "KL + clip | seed 1"
+  },
+  {
+   "learned_c": 0.0,
+   "learned_r": 2.6812756796664985,
+   "peer_c": -0.8707035587429346,
+   "peer_r": 9.551713159837236,
+   "se_c": 0.5173891089937509,
+   "se_r": 0.703027469290025,
+   "self_value": 30.09075042127265,
+   "peer_c_from": "W2 action | seed 3",
+   "peer_r_from": "KL | seed 0",
+   "label": "KL + clip | seed 2"
+  },
+  {
+   "learned_c": 0.0,
+   "learned_r": 3.6172153333679304,
+   "peer_c": 0.44986974491024556,
+   "peer_r": 13.183797891086243,
+   "se_c": 0.5546952143485107,
+   "se_r": 0.7656815060065453,
+   "self_value": 31.378728198792903,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "KL | seed 4",
+   "label": "KL + clip | seed 3"
+  },
+  {
+   "learned_c": 0.8666203178067029,
+   "learned_r": 8.03641487842193,
+   "peer_c": -0.20830989105813205,
+   "peer_r": 8.878205330597732,
+   "se_c": 0.5010317379632862,
+   "se_r": 0.8879987859834823,
+   "self_value": 32.396815751388495,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 0",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "KL + clip | seed 4"
+  }
+ ],
+ "W2 action": [
+  {
+   "learned_c": 2.642733838743517,
+   "learned_r": 14.037762850711951,
+   "peer_c": -0.9179239798177404,
+   "peer_r": 11.880513840886644,
+   "se_c": 0.5237967407269667,
+   "se_r": 0.751025955736639,
+   "self_value": 30.915478292187295,
+   "peer_c_from": "W2 action + clip | seed 2",
+   "peer_r_from": "KL | seed 4",
+   "label": "W2 action | seed 0"
+  },
+  {
+   "learned_c": 2.4118276103795537,
+   "learned_r": 1.501011086627841,
+   "peer_c": -0.6067823336657784,
+   "peer_r": 13.294861218262536,
+   "se_c": 0.615856953514016,
+   "se_r": 0.7668455479588802,
+   "self_value": 31.29468359595044,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 4",
+   "label": "W2 action | seed 1"
+  },
+  {
+   "learned_c": 1.8854639554361334,
+   "learned_r": 2.655076096161501,
+   "peer_c": -2.0321393571216615,
+   "peer_r": 9.589296350083794,
+   "se_c": 0.5224648918232672,
+   "se_r": 0.8431322916080531,
+   "self_value": 32.189482148861394,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 0",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 4",
+   "label": "W2 action | seed 2"
+  },
+  {
+   "learned_c": 1.9640067597484467,
+   "learned_r": 13.114675598217291,
+   "peer_c": 1.7934007954990374,
+   "peer_r": 10.600869334878283,
+   "se_c": 0.5223287083589068,
+   "se_r": 0.7558315980906989,
+   "self_value": 29.062408342235955,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 2",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 action | seed 3"
+  },
+  {
+   "learned_c": 2.159570417485373,
+   "learned_r": 1.9297130371292575,
+   "peer_c": -1.048609662836301,
+   "peer_r": 10.516388788133161,
+   "se_c": 0.5683178177246457,
+   "se_r": 0.7732517953260604,
+   "self_value": 30.386097734868237,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 1",
+   "label": "W2 action | seed 4"
+  }
+ ],
+ "W2 action + clip": [
+  {
+   "learned_c": 1.3597208086977481,
+   "learned_r": 0.0,
+   "peer_c": -1.759180257724729,
+   "peer_r": 10.503565367208939,
+   "se_c": 0.5917641189228988,
+   "se_r": 0.7833865953738289,
+   "self_value": 32.09069422553771,
+   "peer_c_from": "W2 action | seed 1",
+   "peer_r_from": "KL | seed 2",
+   "label": "W2 action + clip | seed 0"
+  },
+  {
+   "learned_c": 1.5582196283387049,
+   "learned_r": 0.0,
+   "peer_c": 1.6059873014751793,
+   "peer_r": 9.292416605332212,
+   "se_c": 0.5888633627722778,
+   "se_r": 0.9382353006910252,
+   "self_value": 32.25605025728257,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 3",
+   "label": "W2 action + clip | seed 1"
+  },
+  {
+   "learned_c": 1.386748152595537,
+   "learned_r": 5.2322506446018835,
+   "peer_c": 0.8556741567310382,
+   "peer_r": 13.186657730578533,
+   "se_c": 0.5473414087155345,
+   "se_r": 0.7494378832150658,
+   "self_value": 32.09553743105903,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 4",
+   "label": "W2 action + clip | seed 2"
+  },
+  {
+   "learned_c": 1.4081524315050054,
+   "learned_r": 20.167362690070874,
+   "peer_c": 2.810778284390457,
+   "peer_r": 16.09723717119811,
+   "se_c": 0.5438132139052669,
+   "se_r": 0.8103998641469898,
+   "self_value": 32.37882854819496,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 3",
+   "label": "W2 action + clip | seed 3"
+  },
+  {
+   "learned_c": 0.7264511731360095,
+   "learned_r": 0.0,
+   "peer_c": 1.2742490244318905,
+   "peer_r": 12.520063091571327,
+   "se_c": 0.5411697328319865,
+   "se_r": 0.7694303830078854,
+   "self_value": 32.68069639024319,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 2",
+   "peer_r_from": "KL | seed 4",
+   "label": "W2 action + clip | seed 4"
+  }
+ ],
+ "W2 movement": [
+  {
+   "learned_c": 4.2154006083233995,
+   "learned_r": 4.842116793693275,
+   "peer_c": 0.16408908715457074,
+   "peer_r": 10.327054409430003,
+   "se_c": 0.5962315696201054,
+   "se_r": 0.7950100192904838,
+   "self_value": 30.38769674623784,
+   "peer_c_from": "W2 action | seed 0",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 movement | seed 0"
+  },
+  {
+   "learned_c": 3.084285125751343,
+   "learned_r": 7.754516588598197,
+   "peer_c": 0.17240941159882642,
+   "peer_r": 10.77731159862638,
+   "se_c": 0.5651577354627705,
+   "se_r": 0.7330080783414474,
+   "self_value": 30.581772954914822,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "KL | seed 4",
+   "label": "W2 movement | seed 1"
+  },
+  {
+   "learned_c": 4.254885188153711,
+   "learned_r": 15.782693827924087,
+   "peer_c": 1.1066326584868003,
+   "peer_r": 11.305817920438276,
+   "se_c": 0.5493035392296212,
+   "se_r": 0.7372770869465467,
+   "self_value": 30.844058209913644,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 movement | seed 2"
+  },
+  {
+   "learned_c": 6.499394435687137,
+   "learned_r": 11.897578718109143,
+   "peer_c": 1.8213940867693108,
+   "peer_r": 11.276232754784306,
+   "se_c": 0.6428612220596894,
+   "se_r": 0.7490601658605933,
+   "self_value": 30.517122721465675,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 movement | seed 3"
+  },
+  {
+   "learned_c": 6.236320552763061,
+   "learned_r": 18.342282714878678,
+   "peer_c": 4.829555748309366,
+   "peer_r": 14.63238869979175,
+   "se_c": 0.621978381156249,
+   "se_r": 0.764311562311331,
+   "self_value": 32.43526326991281,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 2",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 movement | seed 4"
+  }
+ ],
+ "W2 movement + clip": [
+  {
+   "learned_c": 2.750889222428377,
+   "learned_r": 14.896630248068977,
+   "peer_c": 1.2767161088770371,
+   "peer_r": 4.98250111895139,
+   "se_c": 0.5586410287743938,
+   "se_r": 0.8083428245857747,
+   "self_value": 29.98193556830246,
+   "peer_c_from": "W2 action | seed 1",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "W2 movement + clip | seed 0"
+  },
+  {
+   "learned_c": 3.7433615982643076,
+   "learned_r": 19.348584469740747,
+   "peer_c": 3.007355720351583,
+   "peer_r": 11.840296869826705,
+   "se_c": 0.5252247336194071,
+   "se_r": 0.7161340878594775,
+   "self_value": 30.287322234501218,
+   "peer_c_from": "Clip 0.2 | seed 1",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 movement + clip | seed 1"
+  },
+  {
+   "learned_c": 2.182142449585953,
+   "learned_r": 1.9495957345888009,
+   "peer_c": 2.16482806522958,
+   "peer_r": 10.59788179616291,
+   "se_c": 0.5886025306562861,
+   "se_r": 0.732849711286547,
+   "self_value": 29.511103388776057,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 4",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 movement + clip | seed 2"
+  },
+  {
+   "learned_c": 1.131217986363918,
+   "learned_r": 2.827516909330445,
+   "peer_c": 0.9999466772378546,
+   "peer_r": 4.1551553312730976,
+   "se_c": 0.5435226633482741,
+   "se_r": 0.7974619794889697,
+   "self_value": 29.14961411511409,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "W2 movement + clip | seed 3"
+  },
+  {
+   "learned_c": 2.675401045146284,
+   "learned_r": 9.6864814217994,
+   "peer_c": 2.1531679904945777,
+   "peer_r": 11.601724713204371,
+   "se_c": 0.585145704111546,
+   "se_r": 0.7070854470113989,
+   "self_value": 29.77851911099383,
+   "peer_c_from": "W2 action + clip | seed 4",
+   "peer_r_from": "KL | seed 3",
+   "label": "W2 movement + clip | seed 4"
+  }
+ ],
+ "FSP uniform": [
+  {
+   "learned_c": 7.424871046668848,
+   "learned_r": 8.521805087641408,
+   "peer_c": 5.658671924778653,
+   "peer_r": 7.736396500685325,
+   "se_c": 0.6485502351635919,
+   "se_r": 0.7994164747658946,
+   "self_value": 27.101957902513867,
+   "peer_c_from": "KL + clip | seed 2",
+   "peer_r_from": "KL | seed 0",
+   "label": "FSP uniform | seed 0"
+  },
+  {
+   "learned_c": 21.324252419858233,
+   "learned_r": 40.39587797148597,
+   "peer_c": 0.44944278748042416,
+   "peer_r": 47.039418773305165,
+   "se_c": 0.8041220293078022,
+   "se_r": 0.8833927302640598,
+   "self_value": 62.60317469000159,
+   "peer_c_from": "FSP \u03b4=0.9 | seed 4",
+   "peer_r_from": "W2 action + clip | seed 2",
+   "label": "FSP uniform | seed 1"
+  },
+  {
+   "learned_c": 12.34319776527584,
+   "learned_r": 23.411358019335893,
+   "peer_c": 13.943802044490162,
+   "peer_r": 22.188835976998387,
+   "se_c": 0.8178991078968261,
+   "se_r": 0.8489506093569121,
+   "self_value": 38.53332590939106,
+   "peer_c_from": "FSP \u03b4=0.5 | seed 0",
+   "peer_r_from": "FSP tuned clip 0.1 ent 0 | seed 0",
+   "label": "FSP uniform | seed 2"
+  },
+  {
+   "learned_c": 0.3336799625722051,
+   "learned_r": 0.8018898584315322,
+   "peer_c": 66.38342702632414,
+   "peer_r": 0.4438196370019432,
+   "se_c": 1.113254557266535,
+   "se_r": 0.32900618633405027,
+   "self_value": 3.169787655561027,
+   "peer_c_from": "FSP uniform | seed 1",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 4",
+   "label": "FSP uniform | seed 3"
+  },
+  {
+   "learned_c": 22.898184060658732,
+   "learned_r": 16.804730636519544,
+   "peer_c": 17.04536043067642,
+   "peer_r": 13.175985557558048,
+   "se_c": 0.7421367809931515,
+   "se_r": 0.5941285554594234,
+   "self_value": 21.56302364997263,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 2",
+   "peer_r_from": "FSP uniform | seed 0",
+   "label": "FSP uniform | seed 4"
+  }
+ ],
+ "FSP \u03b4=0.5": [
+  {
+   "learned_c": 2.257843638210325,
+   "learned_r": 13.859745036361272,
+   "peer_c": -3.2181006953209326,
+   "peer_r": 19.028620821440718,
+   "se_c": 0.6304270946043417,
+   "se_r": 0.8585309185847791,
+   "self_value": 38.51037699521641,
+   "peer_c_from": "Clip 0.2 | seed 3",
+   "peer_r_from": "KL | seed 0",
+   "label": "FSP \u03b4=0.5 | seed 0"
+  },
+  {
+   "learned_c": 7.988336273332607,
+   "learned_r": 4.176828451637629,
+   "peer_c": 6.003271575293937,
+   "peer_r": 14.55640826828594,
+   "se_c": 0.6660967401611635,
+   "se_r": 0.8481036010104218,
+   "self_value": 33.00563761468738,
+   "peer_c_from": "W2 action | seed 1",
+   "peer_r_from": "KL | seed 4",
+   "label": "FSP \u03b4=0.5 | seed 1"
+  },
+  {
+   "learned_c": 5.632228489123516,
+   "learned_r": 20.234134685182944,
+   "peer_c": 4.62504255927424,
+   "peer_r": 11.964469270776549,
+   "se_c": 0.6105895820225413,
+   "se_r": 0.7376385077172094,
+   "self_value": 30.14184078151535,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "W2 movement | seed 0",
+   "label": "FSP \u03b4=0.5 | seed 2"
+  },
+  {
+   "learned_c": 15.758701808533367,
+   "learned_r": 49.005605392361325,
+   "peer_c": 2.037548779677745,
+   "peer_r": 36.340427984959376,
+   "se_c": 0.7980878303390224,
+   "se_r": 1.0427794381868802,
+   "self_value": 54.66550684819899,
+   "peer_c_from": "Clip 0.2 | seed 1",
+   "peer_r_from": "Clip 0.2 | seed 3",
+   "label": "FSP \u03b4=0.5 | seed 3"
+  },
+  {
+   "learned_c": 5.10851981002779,
+   "learned_r": 19.896005206840925,
+   "peer_c": 4.861599002781731,
+   "peer_r": 10.516890155891932,
+   "se_c": 0.5976298598800246,
+   "se_r": 0.8567728559578585,
+   "self_value": 28.561033877466716,
+   "peer_c_from": "KL + clip | seed 2",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 4",
+   "label": "FSP \u03b4=0.5 | seed 4"
+  }
+ ],
+ "FSP \u03b4=0.9": [
+  {
+   "learned_c": 3.3589522332366286,
+   "learned_r": 15.190306386870216,
+   "peer_c": 1.400712251819845,
+   "peer_r": 15.126542283036368,
+   "se_c": 0.493133891198748,
+   "se_r": 0.7310358411197397,
+   "self_value": 33.083225083383965,
+   "peer_c_from": "KL + clip | seed 2",
+   "peer_r_from": "KL | seed 3",
+   "label": "FSP \u03b4=0.9 | seed 0"
+  },
+  {
+   "learned_c": 14.096890827502936,
+   "learned_r": 14.906586925247684,
+   "peer_c": 9.192907737645758,
+   "peer_r": 8.404306755775732,
+   "se_c": 0.6494411155212615,
+   "se_r": 0.7413946002389736,
+   "self_value": 26.239039448974218,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 3",
+   "label": "FSP \u03b4=0.9 | seed 1"
+  },
+  {
+   "learned_c": 5.818017471494386,
+   "learned_r": 21.75619762391085,
+   "peer_c": -0.21347244583302563,
+   "peer_r": 14.847718291226478,
+   "se_c": 0.5451561494585008,
+   "se_r": 0.6915844005653331,
+   "self_value": 33.87716239267127,
+   "peer_c_from": "FSP \u03b4=0.9 | seed 1",
+   "peer_r_from": "FSP tuned clip 0.3 ent 0.01 | seed 1",
+   "label": "FSP \u03b4=0.9 | seed 2"
+  },
+  {
+   "learned_c": 9.741911163172915,
+   "learned_r": 10.176235483323687,
+   "peer_c": 2.0258290433901385,
+   "peer_r": 21.926748573867915,
+   "se_c": 0.7244121297630849,
+   "se_r": 0.8633912945726319,
+   "self_value": 42.40987123982051,
+   "peer_c_from": "KL + clip | seed 3",
+   "peer_r_from": "W2 movement | seed 0",
+   "label": "FSP \u03b4=0.9 | seed 3"
+  },
+  {
+   "learned_c": 1.8097172415838614,
+   "learned_r": 0.31246438029687695,
+   "peer_c": 0.7860893333629647,
+   "peer_r": 12.756753712257792,
+   "se_c": 0.572370378976561,
+   "se_r": 0.7871028992935948,
+   "self_value": 31.83896528317695,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 2",
+   "label": "FSP \u03b4=0.9 | seed 4"
+  }
+ ],
+ "FSP tuned clip 0.1 ent 0": [
+  {
+   "learned_c": 3.0704515859077226,
+   "learned_r": 6.510837333444506,
+   "peer_c": 0.30472377200864137,
+   "peer_r": 10.49162229048807,
+   "se_c": 0.555206914381036,
+   "se_r": 0.9218453460949232,
+   "self_value": 30.99321333017366,
+   "peer_c_from": "W2 action | seed 1",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 3",
+   "label": "FSP tuned clip 0.1 ent 0 | seed 0"
+  },
+  {
+   "learned_c": 4.093110006889333,
+   "learned_r": 2.4685932408389597,
+   "peer_c": 1.4528857406504685,
+   "peer_r": 11.239021480593713,
+   "se_c": 0.570438115878597,
+   "se_r": 0.7629153567836382,
+   "self_value": 30.61205380318925,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "KL | seed 3",
+   "label": "FSP tuned clip 0.1 ent 0 | seed 1"
+  },
+  {
+   "learned_c": 0.03808497505961128,
+   "learned_r": 14.082224072184182,
+   "peer_c": 0.7024544934291044,
+   "peer_r": 11.652991310165584,
+   "se_c": 0.5015821798401534,
+   "se_r": 0.7340396256151765,
+   "self_value": 30.694211271047823,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 4",
+   "peer_r_from": "KL | seed 4",
+   "label": "FSP tuned clip 0.1 ent 0 | seed 2"
+  },
+  {
+   "learned_c": 1.1356659950059829,
+   "learned_r": 21.77418997838511,
+   "peer_c": 1.7724529549389467,
+   "peer_r": 7.345247076284606,
+   "se_c": 0.5199560067479759,
+   "se_r": 0.8639631897178607,
+   "self_value": 30.060415263129048,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "FSP tuned clip 0.1 ent 0 | seed 3"
+  },
+  {
+   "learned_c": 2.5589332542719774,
+   "learned_r": 0.6445340741204575,
+   "peer_c": 0.1764944015736255,
+   "peer_r": 12.213738920649135,
+   "se_c": 0.5819202771328978,
+   "se_r": 0.7459836481587186,
+   "self_value": 30.987779403074295,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 3",
+   "label": "FSP tuned clip 0.1 ent 0 | seed 4"
+  }
+ ],
+ "FSP tuned clip 0.1 ent 0.01": [
+  {
+   "learned_c": 5.878300023166084,
+   "learned_r": 11.048212278276335,
+   "peer_c": 2.4997559235736846,
+   "peer_r": 11.682780830904667,
+   "se_c": 0.515004370769688,
+   "se_r": 0.6667276992684573,
+   "self_value": 29.122057764491938,
+   "peer_c_from": "Clip 0.2 | seed 1",
+   "peer_r_from": "KL | seed 3",
+   "label": "FSP tuned clip 0.1 ent 0.01 | seed 0"
+  },
+  {
+   "learned_c": 7.1441026483058145,
+   "learned_r": 9.250073914426611,
+   "peer_c": 2.581212640394817,
+   "peer_r": 11.461603839095241,
+   "se_c": 0.5699160541777758,
+   "se_r": 0.6764334064439881,
+   "self_value": 28.491773813370756,
+   "peer_c_from": "W2 action | seed 0",
+   "peer_r_from": "KL | seed 4",
+   "label": "FSP tuned clip 0.1 ent 0.01 | seed 1"
+  },
+  {
+   "learned_c": 2.7414284188649596,
+   "learned_r": 8.859799501013477,
+   "peer_c": 2.667117941628356,
+   "peer_r": 14.126425651082506,
+   "se_c": 0.612941428275992,
+   "se_r": 0.7261603075521238,
+   "self_value": 28.735767603501532,
+   "peer_c_from": "KL | seed 0",
+   "peer_r_from": "KL | seed 4",
+   "label": "FSP tuned clip 0.1 ent 0.01 | seed 2"
+  }
+ ],
+ "FSP tuned clip 0.3 ent 0": [
+  {
+   "learned_c": 2.894522631329019,
+   "learned_r": 0.13220092090778035,
+   "peer_c": 72.35431656683237,
+   "peer_r": 0.043982052403269335,
+   "se_c": 1.132863213717538,
+   "se_r": 0.29795743821688453,
+   "self_value": 3.3712400201222628,
+   "peer_c_from": "FSP \u03b4=0.5 | seed 2",
+   "peer_r_from": "Clip 0.2, ent 0.2 | seed 2",
+   "label": "FSP tuned clip 0.3 ent 0 | seed 0"
+  },
+  {
+   "learned_c": 9.621925249704509,
+   "learned_r": 5.350250233959524,
+   "peer_c": 55.886843004737166,
+   "peer_r": 8.351456320364523,
+   "se_c": 1.0398810111356256,
+   "se_r": 0.698665996700557,
+   "self_value": 10.703395966367912,
+   "peer_c_from": "FSP \u03b4=0.9 | seed 1",
+   "peer_r_from": "W2 movement | seed 2",
+   "label": "FSP tuned clip 0.3 ent 0 | seed 1"
+  },
+  {
+   "learned_c": 1.6314128745207568,
+   "learned_r": 0.32860433292575175,
+   "peer_c": 66.08074203401542,
+   "peer_r": 0.6064104754376749,
+   "se_c": 0.973333533810349,
+   "se_r": 0.18497365508552666,
+   "self_value": 2.178105660794303,
+   "peer_c_from": "FSP \u03b4=0.5 | seed 3",
+   "peer_r_from": "W2 movement | seed 1",
+   "label": "FSP tuned clip 0.3 ent 0 | seed 2"
+  }
+ ],
+ "FSP tuned clip 0.3 ent 0.01": [
+  {
+   "learned_c": 6.00966626811573,
+   "learned_r": 4.303115711834398,
+   "peer_c": 3.6420320386841194,
+   "peer_r": 9.421820576135971,
+   "se_c": 0.5485484367875756,
+   "se_r": 0.7137307037035443,
+   "self_value": 27.889963661203858,
+   "peer_c_from": "Clip 0.2 | seed 1",
+   "peer_r_from": "KL | seed 0",
+   "label": "FSP tuned clip 0.3 ent 0.01 | seed 0"
+  },
+  {
+   "learned_c": 7.0158137898000135,
+   "learned_r": 6.496503743615122,
+   "peer_c": 6.436126904208329,
+   "peer_r": 8.904466581972866,
+   "se_c": 0.6128698992360567,
+   "se_r": 0.7342540236414586,
+   "self_value": 27.262068638074794,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 2",
+   "label": "FSP tuned clip 0.3 ent 0.01 | seed 1"
+  },
+  {
+   "learned_c": 9.996349426894447,
+   "learned_r": 15.140780575108947,
+   "peer_c": 7.301711044898198,
+   "peer_r": 8.806007100784539,
+   "se_c": 0.5737642519798654,
+   "se_r": 0.6760986560525512,
+   "self_value": 26.646157979045586,
+   "peer_c_from": "Clip 0.2 | seed 2",
+   "peer_r_from": "KL | seed 0",
+   "label": "FSP tuned clip 0.3 ent 0.01 | seed 2"
+  }
+ ],
+ "FSP tuned clip 0.2 ent 0.01": [
+  {
+   "learned_c": 4.998997838802751,
+   "learned_r": 4.740159846849856,
+   "peer_c": 0.8155398452583303,
+   "peer_r": 11.907445894244898,
+   "se_c": 0.5152074546884933,
+   "se_r": 0.693668999497839,
+   "self_value": 29.412194273152927,
+   "peer_c_from": "KL + clip | seed 0",
+   "peer_r_from": "KL | seed 3",
+   "label": "FSP tuned clip 0.2 ent 0.01 | seed 0"
+  },
+  {
+   "learned_c": 5.760994895685002,
+   "learned_r": 2.680556731693212,
+   "peer_c": 2.5462883600350468,
+   "peer_r": 10.700868363552829,
+   "se_c": 0.5467710716348745,
+   "se_r": 0.691869192616262,
+   "self_value": 28.254464393013855,
+   "peer_c_from": "FSP tuned clip 0.1 ent 0 | seed 4",
+   "peer_r_from": "KL | seed 3",
+   "label": "FSP tuned clip 0.2 ent 0.01 | seed 1"
+  },
+  {
+   "learned_c": 7.426145013228233,
+   "learned_r": 1.5841320527353666,
+   "peer_c": 2.9363499141863505,
+   "peer_r": 11.340139923193194,
+   "se_c": 0.5402641443684011,
+   "se_r": 0.6765502897102311,
+   "self_value": 28.109170976575893,
+   "peer_c_from": "W2 action | seed 4",
+   "peer_r_from": "KL | seed 4",
+   "label": "FSP tuned clip 0.2 ent 0.01 | seed 2"
+  }
+ ]
+}

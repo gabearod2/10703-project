@@ -1,0 +1,48 @@
+# Extra seeds for the best FSP tuning setting of runs/fsp_tune_tanh (clip 0.1, ent 0, delta 0.9), which had 3 seeds
+# (0-2) while every method in the cross-method comparison has 5. Same settings and BR budget, seeds 3-4, so pooling
+# gives 5 seeds. No cross-play here: peer_bound.py covers it.
+#   python sweep.py --config configs/fsp_tune_extra_seeds_tanh.yaml --out_dir runs/fsp_tune_extra_seeds_tanh --jobs 2 --no_comparisons
+grid: {}
+variants:
+  - grid: {clip_coef: [0.1], ent_coef: [0.0]}
+seeds: [3, 4]
+fixed:
+  algo: fsp
+  snapshot_every: 100
+  pool_delta: 0.9                     # best opponent window of runs/fsp_delta_tanh
+  action_transform: tanh
+  penalty: none
+  clip_policy: true
+  lr: 0.00025
+  anneal_lr: true
+  num_envs: 16
+  num_steps: 128
+  num_minibatches: 8
+  update_epochs: 4
+  gamma: 0.99
+  gae_lambda: 0.95
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  norm_adv: true
+  clip_vloss: true
+  target_kl: null
+  hidden: [512, 512, 512]
+  total_steps: 8000000
+  zero_sum: true
+  share_vel: true
+  symmetric: true
+  max_cycles: 25
+  threads: 1
+  device: cpu
+br:
+  steps: 1000000
+  seeds: 4
+  seed: 10000
+  episodes: 200
+  eval_seed: 100000
+  report_seed: 200000
+  init: warm
+  args: '--ent_coef 0 --clip_coef 0.1 --penalty none'
+comparisons:
+  episodes: 200
+  seed: 300000
