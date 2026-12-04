@@ -6,14 +6,14 @@ Poster figures, result tables and behavior grids from the tanh-policy sweeps.
     python make_figures.py --skip_behavior      # figures + tables only
     python make_figures.py --from_data          # rebuild figures/tables from results/data/*.csv (no runs/ needed)
 
-Reads   runs/{entropy_clip_tanh, fsp_tanh, fsp_delta_tanh, penalty_screen_tanh, penalty_followup_tanh}
+Reads   runs/{entropy_clip_tanh, fsp_tanh, fsp_delta_tanh, fsp_tune_tanh, penalty_screen_tanh, penalty_followup_tanh}
         (trials, training logs, and each sweep's head-to-head cross-play: crossplay_configs.json)
         runs/penalty_extra_seeds_tanh (seeds 3-4, pooled into penalty_screen_tanh's matching configurations)
         runs/tournament_tanh (cross-method head to head -> head_to_head_tournament_tanh.*)
 Writes  ../results/figures/*.{png,pdf}, ../results/data/*.csv, ../results/summary.md, ../results/behavior/*
         ../results/figures/head_to_head_<sweep>.*, ../results/data/head_to_head_<sweep>.csv
 """
-import argparse, csv, glob, json, os, statistics as st
+import argparse, csv, glob, json, os, shutil, statistics as st
 from collections import defaultdict
 
 import numpy as np
@@ -24,10 +24,10 @@ import matplotlib.pyplot as plt
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNS = os.path.join(HERE, "runs")
 OUT = os.path.join(HERE, "..", "results")
-SWEEPS = ["entropy_clip_tanh", "fsp_tanh", "penalty_screen_tanh", "penalty_followup_tanh", "fsp_delta_tanh"]
+SWEEPS = ["entropy_clip_tanh", "fsp_tanh", "penalty_screen_tanh", "penalty_followup_tanh", "fsp_delta_tanh", "fsp_tune_tanh"]
 # Extra training seeds for some configurations of another sweep: their rows are folded into that sweep under the
 # matching configuration index (settings must be identical apart from seed/out_dir), so every table and figure pools them.
-EXTRA_SEEDS = {"penalty_extra_seeds_tanh": "penalty_screen_tanh"}
+EXTRA_SEEDS = {"penalty_extra_seeds_tanh": "penalty_screen_tanh", "fsp_tune_extra_seeds_tanh": "fsp_tune_tanh"}
 TOURNAMENT = "tournament_tanh"   # cross-method head to head (tournament.py); configuration = method index
 
 # Colors follow the entity across every figure. First three categorical slots of the reference palette
@@ -156,6 +156,14 @@ def fsp_rows(rows):
     return out
 
 
+def fsp_tune_rows(rows):
+    """FSP PPO-settings tuning at delta 0.9: (clip, ent, rows). clip 0.2 / ent 0 comes from fsp_delta_tanh (5 seeds)."""
+    out = [(0.2, 0.0, [r for r in rows if r["sweep"] == "fsp_delta_tanh" and r["pool_delta"] == 0.9])]
+    for v in groups(rows, "fsp_tune_tanh").values():
+        out.append((v[0]["clip_coef"], v[0]["ent_coef"], v))
+    return sorted(out, key=lambda t: (t[1], t[0]))
+
+
 def save(fig, name):
     d = os.path.join(OUT, "figures"); os.makedirs(d, exist_ok=True)
     for ext in ("png", "pdf"):
@@ -224,21 +232,85 @@ def fig_penalty_matched_kl(rows):
     save(fig, "penalty_matched_kl")
 
 
-def fig_methods(rows):
-    ms_ = methods(rows)
-    fig, ax = plt.subplots(figsize=(12.5, 5))
+PEER_SRC = os.path.join(RUNS, "peer_bound", "peer_check.json")
+PEER_DATA = os.path.join(OUT, "data", "peer_bound.json")
+# (plot label, family, key in peer_bound.json). Self-play methods first, then FSP (final policy).
+PEER_METHODS = [
+    ("Clip 0.2", "clip", "Clip 0.2"), ("KL", "kl", "KL"), ("KL + clip", "kl", "KL + clip"),
+    ("W2\naction", "tanh-action", "W2 action"), ("W2 action\n+ clip", "tanh-action", "W2 action + clip"),
+    ("W2\nmovement", "tanh-movement", "W2 movement"), ("W2 movement\n+ clip", "tanh-movement", "W2 movement + clip"),
+    ("FSP\nuniform", "fsp", "FSP uniform"), ("FSP\nδ=0.5", "fsp", "FSP δ=0.5"), ("FSP\nδ=0.9", "fsp", "FSP δ=0.9"),
+    ("FSP δ=0.9\ntuned*", "fsp", "FSP tuned clip 0.1 ent 0"),
+]
+
+
+def peer_read():
+    """Peer-augmented NashConv check (peer_bound.py -> runs/peer_bound/peer_check.json), copied to results/data when present.
+    Per checkpoint: learned and best-peer gains per role. Returns {method: [(learned, peer_augmented), ...]}."""
+    if os.path.exists(PEER_SRC):
+        os.makedirs(os.path.dirname(PEER_DATA), exist_ok=True)
+        shutil.copyfile(PEER_SRC, PEER_DATA)
+    if not os.path.exists(PEER_DATA):
+        return None
+    return {k: [(x["learned_c"] + x["learned_r"], max(x["learned_c"], x["peer_c"]) + max(x["learned_r"], x["peer_r"]))
+                for x in v] for k, v in json.load(open(PEER_DATA)).items()}
+
+
+def fig_methods(rows, peer=None):
+    """Headline comparison. With peer data: learned NashConv (pale) next to peer-augmented NashConv (solid)."""
+    if peer is None:
+        ms_ = methods(rows)
+        fig, ax = plt.subplots(figsize=(12.5, 5))
+        rng = np.random.default_rng(1)
+        for i, (lab, fam, rs, key) in enumerate(ms_):
+            v = [r[key] for r in rs]
+            m, s = ms(v)
+            ax.bar(i, m, width=0.7, color=C[fam], alpha=0.85 if fam != "fsp" else 1.0, lw=0)
+            ax.errorbar(i, m, yerr=s, color=INK, lw=1.2, capsize=0)
+            ax.scatter(i + rng.uniform(-.17, .17, len(v)), v, s=16, color="white", edgecolor=INK, lw=0.8, zorder=3)
+            ax.text(i, max(m + s, max(v)) + 1.2, f"{m:.1f}\n(n={len(v)})", ha="center", va="bottom", fontsize=9, color=INK)
+        ax.set_xticks(range(len(ms_)), [m[0] for m in ms_], fontsize=10)
+        ax.set_ylabel("NashConv (lower is better)"); ax.set_ylim(0, max(max(r[m[3]] for r in m[2]) for m in ms_) * 1.18)
+        ax.grid(axis="x", visible=False)
+        ax.set_title("Trust region comparison (tanh policy, entropy 0; FSP bars = final policy)", loc="left", color=INK)
+        save(fig, "method_comparison")
+        return
+    fig, ax = plt.subplots(figsize=(13, 5.4))
     rng = np.random.default_rng(1)
-    for i, (lab, fam, rs, key) in enumerate(ms_):
-        v = [r[key] for r in rs]
-        m, s = ms(v)
-        ax.bar(i, m, width=0.7, color=C[fam], alpha=0.85 if fam != "fsp" else 1.0, lw=0)
-        ax.errorbar(i, m, yerr=s, color=INK, lw=1.2, capsize=0)
-        ax.scatter(i + rng.uniform(-.17, .17, len(v)), v, s=16, color="white", edgecolor=INK, lw=0.8, zorder=3)
-        ax.text(i, max(m + s, max(v)) + 1.2, f"{m:.1f}\n(n={len(v)})", ha="center", va="bottom", fontsize=9, color=INK)
-    ax.set_xticks(range(len(ms_)), [m[0] for m in ms_], fontsize=10)
-    ax.set_ylabel("NashConv (lower is better)"); ax.set_ylim(0, max(max(r[m[3]] for r in m[2]) for m in ms_) * 1.18)
+    w = 0.36
+    n_self = sum(fam != "fsp" for _, fam, _ in PEER_METHODS)
+    top = 0
+    for i, (lab, fam, key) in enumerate(PEER_METHODS):
+        learned, aug = zip(*peer[key])
+        for dx, v, alpha in ((-w / 2, learned, 0.3), (w / 2, aug, 1.0)):
+            m, s = ms(v)
+            ax.bar(i + dx, m, width=w, color=C[fam], alpha=alpha, lw=0)
+            ax.errorbar(i + dx, m, yerr=s, color=INK, lw=1.1, capsize=0)
+            ax.scatter(i + dx + rng.uniform(-.08, .08, len(v)), v, s=11, color="white", edgecolor=INK, lw=0.7, zorder=3)
+            top = max(top, max(v), m + s)
+        m, _ = ms(aug)
+        ax.text(i + w / 2, max(max(aug), m + ms(aug)[1]) + 1.5, f"{m:.1f}", ha="center", va="bottom",
+                fontsize=9.5, color=INK, fontweight="bold")
+    ax.axvline(n_self - 0.5, color=INK2, lw=0.8, ls=":")
+    ax.text(n_self / 2 - 0.5, top * 1.12, "naive self-play", ha="center", fontsize=11, color=INK2)
+    ax.text(n_self + (len(PEER_METHODS) - n_self) / 2 - 0.5, top * 1.12, "fictitious self-play", ha="center",
+            fontsize=11, color=INK2)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=INK2, alpha=0.3, label="learned best response only"),
+                       Patch(color=INK2, label="with peer bound (max of learned BR and best other trained policy)")],
+              loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, fontsize=10)
+    ax.set_xticks(range(len(PEER_METHODS)), [m[0] for m in PEER_METHODS], fontsize=10)
+    ax.set_ylabel("NashConv lower bound (lower is better)"); ax.set_ylim(0, top * 1.2)
     ax.grid(axis="x", visible=False)
-    ax.set_title("Trust region comparison (tanh policy, entropy 0; FSP bars = final policy)", loc="left", color=INK)
+    aug = lambda key: [a for _, a in peer[key]]
+    sp = [ms(aug(key))[0] for _, fam, key in PEER_METHODS if fam != "fsp"]
+    tuned = aug(PEER_METHODS[-1][2])
+    ax.set_title(f"Peer bound narrows the gap: self-play {min(sp):.0f}–{max(sp):.0f}, tuned FSP {ms(tuned)[0]:.1f}",
+                 loc="left", color=INK, pad=30)
+    seeds = {len(peer[key]) for _, _, key in PEER_METHODS[:-1]}
+    fig.text(0.01, -0.02, f"Entropy 0, tanh policy, final policies; {'/'.join(map(str, sorted(seeds)))} seeds per method. "
+             f"*Tuned FSP: clip 0.1, ent 0, best of 5 FSP settings (picked on seeds 0-2), {len(tuned)} seeds. "
+             "Bold = peer-augmented mean.", fontsize=9, color=INK2)
     save(fig, "method_comparison")
 
 
@@ -282,7 +354,7 @@ PEN_SHORT = {"kl": "KL", "tanh-action": "W2 action", "tanh-movement": "W2 moveme
 
 def config_label(sweep, c):
     if c["algo"] == "fsp":
-        return f"FSP δ={c.get('pool_delta', 0.0):g}"
+        return f"FSP δ={c.get('pool_delta', 0.0):g}" + (f", clip {c['clip_coef']:g}, ent {c['ent_coef']:g}" if sweep == "fsp_tune_tanh" else "")
     if c["penalty"] != "none":
         return f"{PEN_SHORT[c['penalty']]} {c['penalty_target']:g}" + (" + clip" if c["clip_policy"] else "")
     return f"clip {c['clip_coef']:g}, ent {c['ent_coef']:g}"
@@ -346,7 +418,7 @@ def strength(M):
 
 H2H_TITLE = {"entropy_clip_tanh": "Entropy × clipping", "penalty_screen_tanh": "Penalty screen (clipping off)",
              "penalty_followup_tanh": "Penalty follow-up", "fsp_delta_tanh": "FSP with δ-uniform opponents",
-             "fsp_tanh": "FSP (uniform)", TOURNAMENT: "Across methods (5 seeds each)"}
+             "fsp_tanh": "FSP (uniform)", "fsp_tune_tanh": "FSP tuning (δ = 0.9)", TOURNAMENT: "Across methods (5 seeds each)"}
 
 
 def fig_head_to_head(h2h):
@@ -384,7 +456,7 @@ def fig_head_to_head(h2h):
 
 
 # --------------------------------------------------------------------------------------------- tables
-def summary(rows, h2h=None):
+def summary(rows, h2h=None, peer=None):
     L = ["# Results (tanh policy, self-play PPO on 1v1 Simple Tag)", "",
          "Generated by `src/make_figures.py`; per-policy rows in `data/`. NashConv: 4 warm-started best-response seeds",
          "x 1M steps per role, 200 episodes. Lower is better. `mean ± sd` over training seeds.", ""]
@@ -416,6 +488,19 @@ def summary(rows, h2h=None):
     L += ["", "KL / update: median over the second half of training. W2 penalties are measured on the squashed",
           "(tanh) actions; their targets are smaller than KL's because the distances are smaller at equal step size.", ""]
 
+    if peer:
+        L += ["## Peer-augmented NashConv", "",
+              "Learned best responses are weak in the runner role: other trained runners (mostly the KL runner) gain ~11",
+              "against most chasers, where the learned runner BR found 1-6. Any trained policy is a candidate best response,",
+              "so per role we take max(learned BR gain, best other trained policy's gain) -- still a lower bound, but tighter.",
+              "Peers are picked on cross-play data (seed 300000) and re-measured on 1000 fresh episodes (seed 500000).",
+              "Source: `src/peer_bound.py`; per-checkpoint data in `data/peer_bound.json`.", "",
+              "| Method | Seeds | Learned NashConv | Peer-augmented NashConv | Per seed (peer-augmented) |", "|---|---|---|---|---|"]
+        for key, v in peer.items():
+            lm, ls = ms([x for x, _ in v]); am, as_ = ms([a for _, a in v])
+            L.append(f"| {key} | {len(v)} | {lm:.1f} ± {ls:.1f} | {am:.1f} ± {as_:.1f} | "
+                     f"{', '.join(f'{a:.1f}' for _, a in v)} |")
+        L.append("")
     L += ["## FSP variants (5 seeds)", "",
           "δ-uniform opponent sampling (Bansal et al. 2018): opponents and the scored average policy use only the newest",
           "(1 - δ) of the ~40 snapshots. δ = 0 is classic FSP. Same budget and PPO settings (clip 0.2, ent 0) throughout.", "",
@@ -423,6 +508,20 @@ def summary(rows, h2h=None):
     for lab, rs, key in fsp_rows(rows):
         v = [r[key] for r in rs]; m, s = ms(v)
         L.append(f"| {lab} | {m:.1f} ± {s:.1f} | {', '.join(f'{x:.1f}' for x in v)} |")
+    L.append("")
+
+    L += ["## FSP tuning (δ = 0.9)", "",
+          "PPO settings tuned for FSP itself instead of reused from self-play. clip 0.2 / ent 0 is the δ = 0.9 run above",
+          "(5 seeds); the others have 3 seeds (runs/fsp_tune_tanh), except clip 0.1 / ent 0, the best setting, which has",
+          "2 more (seeds 3-4, runs/fsp_tune_extra_seeds_tanh).", "",
+          "**Caution:** clip 0.3 / ent 0 has a collapsed chaser (self-play chaser return ~3 vs ~30 normally). Its learned",
+          "best-response chaser, warm-started from that chaser, stays stuck, while other trained chasers score ~65 more",
+          "against its runner. Its low learned NashConv is an artifact of a failed best response, not a good policy.", "",
+          "| Clip | Entropy | NashConv (final) | NashConv (average) | Seeds | Per seed (final) |", "|---|---|---|---|---|---|"]
+    for clip, ent, rs in fsp_tune_rows(rows):
+        v, a = [r["nashconv"] for r in rs], [r["nashconv_avg"] for r in rs]
+        L.append(f"| {clip:g} | {ent:g} | {ms(v)[0]:.1f} ± {ms(v)[1]:.1f} | {ms(a)[0]:.1f} ± {ms(a)[1]:.1f} | {len(v)} | "
+                 f"{', '.join(f'{x:.1f}' for x in v)} |")
     L.append("")
 
     if h2h:
@@ -529,10 +628,10 @@ def main():
         rows, h2h = read_data(), head_to_head_read()
     else:
         rows, h2h = collect(), head_to_head_collect(); write_data(rows)
-    fig_entropy(rows); fig_penalty_matched_kl(rows); fig_methods(rows); fig_head_to_head(h2h)
+    fig_entropy(rows); fig_penalty_matched_kl(rows); peer = peer_read(); fig_methods(rows, peer); fig_head_to_head(h2h)
     if not a.from_data:
         fig_saturation(rows)
-    summary(rows, h2h)
+    summary(rows, h2h, peer)
     if not (a.from_data or a.skip_behavior):
         behavior(rows, a.episodes, a.seed)
 

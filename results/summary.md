@@ -48,6 +48,33 @@ x 1M steps per role, 200 episodes. Lower is better. `mean ± sd` over training s
 KL / update: median over the second half of training. W2 penalties are measured on the squashed
 (tanh) actions; their targets are smaller than KL's because the distances are smaller at equal step size.
 
+## Peer-augmented NashConv
+
+Learned best responses are weak in the runner role: other trained runners (mostly the KL runner) gain ~11
+against most chasers, where the learned runner BR found 1-6. Any trained policy is a candidate best response,
+so per role we take max(learned BR gain, best other trained policy's gain) -- still a lower bound, but tighter.
+Peers are picked on cross-play data (seed 300000) and re-measured on 1000 fresh episodes (seed 500000).
+Source: `src/peer_bound.py`; per-checkpoint data in `data/peer_bound.json`.
+
+| Method | Seeds | Learned NashConv | Peer-augmented NashConv | Per seed (peer-augmented) |
+|---|---|---|---|---|
+| Clip 0.2 | 5 | 2.9 ± 2.1 | 13.2 ± 3.3 | 8.9, 12.9, 13.5, 12.4, 18.1 |
+| Clip 0.2, ent 0.2 | 5 | 48.0 ± 0.6 | 48.0 ± 0.6 | 47.7, 47.8, 48.6, 47.2, 48.5 |
+| KL | 5 | 2.1 ± 0.5 | 12.9 ± 2.4 | 15.3, 13.2, 15.1, 10.1, 10.7 |
+| KL + clip | 5 | 4.9 ± 3.3 | 11.7 ± 2.0 | 12.3, 13.6, 9.6, 13.6, 9.7 |
+| W2 action | 5 | 8.9 ± 6.4 | 14.3 ± 2.2 | 16.7, 15.7, 11.5, 15.1, 12.7 |
+| W2 action + clip | 5 | 6.4 ± 8.8 | 14.8 ± 4.8 | 11.9, 10.9, 14.6, 23.0, 13.8 |
+| W2 movement | 5 | 16.6 ± 6.5 | 18.3 ± 4.4 | 14.5, 13.9, 20.0, 18.4, 24.6 |
+| W2 movement + clip | 5 | 12.2 ± 8.4 | 14.6 ± 6.5 | 17.6, 23.1, 12.8, 5.3, 14.3 |
+| FSP uniform | 5 | 30.9 ± 23.2 | 45.7 ± 22.2 | 15.9, 68.4, 37.4, 67.2, 39.7 |
+| FSP δ=0.5 | 5 | 28.8 ± 20.9 | 31.9 ± 18.5 | 21.3, 22.5, 25.9, 64.8, 25.0 |
+| FSP δ=0.9 | 5 | 19.4 ± 10.7 | 24.3 ± 7.3 | 18.5, 29.0, 27.6, 31.7, 14.6 |
+| FSP tuned clip 0.1 ent 0 | 5 | 11.3 ± 7.6 | 16.4 ± 4.0 | 13.6, 15.3, 14.8, 23.5, 14.8 |
+| FSP tuned clip 0.1 ent 0.01 | 3 | 15.0 ± 2.9 | 17.7 ± 0.9 | 17.6, 18.6, 16.9 |
+| FSP tuned clip 0.3 ent 0 | 3 | 6.7 ± 7.2 | 67.8 ± 4.2 | 72.5, 64.2, 66.7 |
+| FSP tuned clip 0.3 ent 0.01 | 3 | 16.3 ± 7.8 | 18.8 ± 5.5 | 15.4, 15.9, 25.1 |
+| FSP tuned clip 0.2 ent 0.01 | 3 | 9.1 ± 0.7 | 17.4 ± 1.2 | 16.9, 16.5, 18.8 |
+
 ## FSP variants (5 seeds)
 
 δ-uniform opponent sampling (Bansal et al. 2018): opponents and the scored average policy use only the newest
@@ -61,6 +88,25 @@ KL / update: median over the second half of training. W2 penalties are measured 
 | FSP δ=0.5, average policy | 28.4 ± 11.8 | 16.2, 28.9, 26.6, 47.7, 22.5 |
 | FSP δ=0.9, final policy | 19.4 ± 10.7 | 18.5, 29.0, 27.6, 19.9, 2.1 |
 | FSP δ=0.9, average policy | 20.7 ± 11.9 | 21.5, 28.2, 33.6, 17.6, 2.5 |
+
+## FSP tuning (δ = 0.9)
+
+PPO settings tuned for FSP itself instead of reused from self-play. clip 0.2 / ent 0 is the δ = 0.9 run above
+(5 seeds); the others have 3 seeds (runs/fsp_tune_tanh), except clip 0.1 / ent 0, the best setting, which has
+2 more (seeds 3-4, runs/fsp_tune_extra_seeds_tanh).
+
+**Caution:** clip 0.3 / ent 0 has a collapsed chaser (self-play chaser return ~3 vs ~30 normally). Its learned
+best-response chaser, warm-started from that chaser, stays stuck, while other trained chasers score ~65 more
+against its runner. Its low learned NashConv is an artifact of a failed best response, not a good policy.
+
+| Clip | Entropy | NashConv (final) | NashConv (average) | Seeds | Per seed (final) |
+|---|---|---|---|---|---|
+| 0.1 | 0 | 11.3 ± 7.6 | 11.3 ± 9.1 | 5 | 9.6, 6.6, 14.1, 22.9, 3.2 |
+| 0.2 | 0 | 19.4 ± 10.7 | 20.7 ± 11.9 | 5 | 18.5, 29.0, 27.6, 19.9, 2.1 |
+| 0.3 | 0 | 6.7 ± 7.2 | 6.4 ± 5.1 | 3 | 3.0, 15.0, 2.0 |
+| 0.1 | 0.01 | 15.0 ± 2.9 | 14.2 ± 3.0 | 3 | 16.9, 16.4, 11.6 |
+| 0.2 | 0.01 | 9.1 ± 0.7 | 10.2 ± 2.6 | 3 | 9.7, 8.4, 9.0 |
+| 0.3 | 0.01 | 16.3 ± 7.8 | 17.5 ± 6.1 | 3 | 10.3, 13.5, 25.1 |
 
 ## Head to head (cross-play within each sweep)
 
@@ -127,6 +173,16 @@ other, not against a best response, so they complement NashConv rather than repl
 |---|---|---|---|
 | FSP δ=0.9 | 32.4 | 30.1 | +2.3 |
 | FSP δ=0.5 | 30.1 | 32.4 | -2.3 |
+
+### FSP tuning (δ = 0.9)
+
+| Configuration | As chaser | Conceded as runner | Net |
+|---|---|---|---|
+| FSP δ=0.9, clip 0.1, ent 0 | 36.0 | 23.6 | +12.4 |
+| FSP δ=0.9, clip 0.2, ent 0.01 | 34.2 | 22.5 | +11.6 |
+| FSP δ=0.9, clip 0.1, ent 0.01 | 32.5 | 22.3 | +10.2 |
+| FSP δ=0.9, clip 0.3, ent 0.01 | 33.0 | 23.1 | +9.9 |
+| FSP δ=0.9, clip 0.3, ent 0 | 4.7 | 48.8 | -44.1 |
 
 ### Across methods (5 seeds each)
 
