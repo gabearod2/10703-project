@@ -83,7 +83,7 @@
 
 
 \begin{abstract}
-We first extend our project goals to include not only tuning of naive self-play PPO for a competitive continuous-action game, but also the addition and testing of a novel optimal transport (OT) distance penalty in the PPO loss function. We implement a pipeline on a zero-sum, continuous-action version of 1-vs-1 Simple Tag with the following: PPO with naive self-play (with optional adaptive KL and OT penalties), PPO with fictitious self-play (as a baseline), an exploitability evaluation based on learned best responses and cross-play, and a sweep runner. We then perform two preliminary experiments: the first a sweep over the PPO clipping threshold and entropy bonus, comparing their effect on exploitability across three seeds, and the second a comparison of naive self-play against fictitious self-play, using the best configuration from the first sweep and a matched number of samples.
+We study whether properly tuned, naive self-play PPO performs well in a competitive continuous-action game, and whether geometry-aware trust regions improve its performance. On a zero-sum, 1-vs-1 variant of Simple Tag with $\tanh$-squashed Gaussian policies, we evaluate performance via a learned exploitability metric, approximating \textsc{NashConv} and candidate best responses from other trained policies, obtaining a lower bound on exploitability. First, a sweep over the entropy bonus and clipping threshold shows that exploitability rises steadily with the entropy bonus, contrary to prior findings in discrete action space imperfect-information games. Second, we compare clipping with adaptive penalties on the KL divergence and on two optimal transport (OT) distances and find that the KL penalty matchers or exceeds clipping, while the OT penalties do not improve exploitability. Finally, fictitious self-play with a matched sample budget is more exploitable than naive self-play, even with comparable tuning. These results support the policy gradient hypothesis that properly tuned policy-gradient self-play is competitive compared to more game-theoretic inspired methods.
 \end{abstract}
 
 
@@ -98,7 +98,7 @@ Recent work has shown that Proximal Policy Optimization (PPO) performs surprisin
 We use the Simple Tag environment \cite{farama2026simpletag} provided in Multiple Particle Environments 2 (MPE2) by The Farama Foundation where agents are trained in a pursuit-evasion game. We modify this environment to be strictly competitive and zero-sum to more closely relate our results to those reported in \cite{rudolph2026reevaluating}, with the main difference being the game objective and a continuous action space. The modifications to ensure this pursuit evasion game is zero-sum are the following: 
 \begin{itemize}
     \item \textbf{1 vs. 1.} We remove the additional runners that make the original Simple Tag environment partially cooperative.  
-    \item \textbf{Zero-sum reward.} We set the chaser's reward to the negative of the runner's, including the penalties for leaving (that arena that originally only corresponded to the runner).
+    \item \textbf{Zero-sum reward.} We set the chaser's reward to the negative of the runner's, including the penalties for leaving the arena (that originally only corresponded to the runner).
     \item \textbf{Symmetric dynamics.} Both agents have the same size, acceleration, and maximum speed.
     \item \textbf{Symmetric observations.} The runner also observes the chaser's velocity, as the chaser already observes the runner's. Both agents observe both obstacles.
     \item \textbf{Masked unused action.} The policy outputs only the four force components for each direction, and the unused first component is always 0. Otherwise this dimension picks up the entropy bonus without affecting the game, and it skews the KL and OT distances.
@@ -107,11 +107,37 @@ Note also that we use the continuous-action version with action space $[0,1]^5$,
 
 \subsection{Implemented Parallelization}
 
-\textcolor{red}{TODO}
+We parallelize at three levels: environment vectorization, batched self-play, and parallel trials. Initial experiments showed that stepping the reference MPE2 environment, which loops over agents and entity pairs in Python, dominated training time and slowed our sweeps. We therefore re-implemented the 1-vs-1 game in batched \texttt{NumPy} and unit-tested its step-by-step agreement with MPE2 from identical states. This vectorization is roughly $100\times$ faster per environment step. Because one network plays both roles, we compute the chaser's and the runner's actions in all parallel games in a single forward pass, and both agents' transitions form one training batch. Lastly, since the network and batches are small, one CPU thread trains a run efficiently, so we run each (configuration, seed) pair, consisting of training followed by its \textsc{NashConv} evaluation, as an independent single-threaded process, with many trials in parallel.
 
 \subsection{Approximate Compute Usage}
 
-\textcolor{red}{TODO}
+All experiments ran on a single laptop CPU (Intel Core i9-13900HX, 24 cores / 32 threads, 64\,GB RAM); no GPU was used. Total throughput saturates at about 10--12 concurrent trials, at roughly 2.6 four-million-step trials per hour including their evaluation; additional workers only slow down each trial. Under this load, training one 4-million-step run took about 2.1--2.5 hours on one core, and estimating its \textsc{NashConv} (eight best-response runs of 1 million steps) about 2.5 hours. FSP runs are evaluated twice (final and average policy), which takes 3.5--5 hours. Table~\ref{tab:compute} lists the compute per experiment.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Experiment & Trials & Wall-clock (h) & Core-hours \\
+\midrule
+Entropy $\times$ clipping sweep (Exp.~1) & 105 & 45 & 524 \\
+FSP, $\delta=0$ (Exp.~2) & 5 & 5 & 26 \\
+FSP, $\delta\in\{0.5,0.9\}$ (Exp.~2) & 10 & 8 & 75 \\
+Penalty screen (Exp.~3) & 27 & 13 & 134 \\
+Penalty follow-up (Exp.~3) & 25 & 12 & 128 \\
+Extra seeds for best penalties (Exp.~3) & 6 & 3.4 & $\approx$30 \\
+FSP tuning, $\delta=0.9$ (Exp.~2) & 15 & 11 & 154 \\
+Extra seeds for tuned FSP (Exp.~2) & 2 & 3.2 & 6 \\
+Cross-method head-to-head and peer bound & --- & $<0.3$ & $<1$ \\
+\midrule
+Total & 195 & $\approx$101 & $\approx$1080 \\
+\bottomrule
+\end{tabular}
+\caption{Compute per experiment. Core-hours sum training and evaluation time of all trials (each trial uses one core); wall-clock time is the duration of the whole sweep.}
+\label{tab:compute}
+\end{table}
+
+These numbers exclude development runs and the preliminary experiments of the midway report, which used the unsquashed Gaussian policy and the slower reference environment. \textcolor{red}{TODO: estimate of the compute used for those (roughly)}
 
 \section{Algorithms and Implementation}
 
@@ -131,7 +157,7 @@ where $u$ is the uniform policy on the action space and $\pi_\theta$ is the $\ta
 \begin{equation} 
     \ell_{\mathrm{KL-PPO}}(s,a;\theta, \theta_{\mathrm{old}}) = \ell_{\mathrm{PPO}}(s,a;\theta,\theta_{\mathrm{old}}) + \beta \cdot \mathrm{KL}(\pi_\theta(\cdot\mid s), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s)).
 \end{equation}
-The penalty coefficient $\beta$ is chosen adaptively to achieve a certain target KL distance $d_\mathrm{targ}$: After a policy update step, we calculate the estimated KL divergence between the old a the new policy 
+The penalty coefficient $\beta$ is chosen adaptively to achieve a certain target KL distance $d_\mathrm{targ}$: After a policy update step, we calculate the estimated KL divergence between the old and the new policy
 \begin{equation}
     d=\frac{1}{T|D|}\sum_{\tau\in D}\sum_{t=0}^T\mathrm{KL}(\pi_\theta(\cdot\mid s_t), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t))
 \end{equation}
@@ -151,19 +177,19 @@ Intuitively, this describes the minimal transport cost (with respect to $c$) to 
 \begin{equation}
     \ell_{\mathrm{OT-PPO}}(s,a;\theta,\theta_{\mathrm{old}}) = \ell_{\mathrm{PPO}}(s,a;\theta,\theta_{\mathrm{old}}) + \beta_W \cdot W_c(\pi_\theta(\cdot\mid s), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s))
 \end{equation}
-where $\ell_{\mathrm{PPO}}$ is again the standard clipped PPO loss and $\pi_\theta, \pi_{\theta_{\mathrm{old}}}$ denotes the $\tanh$-transformed Gaussian policies. The penalty coefficient $\beta_W$ is chosen adaptively as before. We calculate the distance
+where $\ell_{\mathrm{PPO}}$ is again the standard clipped PPO loss (or the unclipped surrogate when ratio clipping is disabled, so that the penalty is the only trust region) and $\pi_\theta, \pi_{\theta_{\mathrm{old}}}$ denotes the $\tanh$-transformed Gaussian policies. The penalty coefficient $\beta_W$ is chosen adaptively as before. We calculate the distance
 \begin{equation}
     d=\frac{1}{T|D|}\sum_{\tau\in D}\sum_{t=0}^T W_c(\pi_\theta(\cdot\mid s_t), \pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t))
 \end{equation}
 and update the penalty as follows: If $d<d_\mathrm{targ}/1.5$, then $\beta_W\leftarrow \beta_W/2$; if $d>d_\mathrm{targ}\cdot1.5$, then $\beta_W\leftarrow 2\beta_W$.
 
-In this project, we explore two different cost functions. Note that the actions space is given by 5-dimensional vectors $(a_0, a_1,\dots, a_5)\in\mathbb{R}^5$, where the first component has no effect, and $a_1,\dots,a_4$ are the forces to the left, right, bottom, top, respectively. For the first cost function, we set
+In this project, we explore two different cost functions. Note that the actions space is given by 5-dimensional vectors $(a_0, a_1,\dots, a_4)\in\mathbb{R}^5$, where the first component has no effect, and $a_1,\dots,a_4$ are the forces to the left, right, bottom, top, respectively. For the first cost function, we set
 $$c_1(a,a')=\left\|\begin{pmatrix}
     a_1 - a_1' \\ a_2 - a_2' \\ a_3 - a_3' \\ a_4 - a_4'
 \end{pmatrix}\right\|_2^2$$
 to be the squared Euclidean distance of the relevant four dimensions. Then, the resulting OT distance $W_{c_1}$ is the square of the well-known Wasserstein-2-distance $W_2^2$ (directly by definition). This measures the transport cost directly on the space of the four directional forces. We refer to this distance by \texttt{tanh-action}.
 
-For the second transport cost, we use the squared Euclidean distance on the space of the resulting movements. Note that for a given action $(a_0, a_1,\dots, a_5)\in\mathbb{R}^5$ the resulting movement in the two-dimensional plane is
+For the second transport cost, we use the squared Euclidean distance on the space of the resulting movements. Note that for a given action $(a_0, a_1,\dots, a_4)\in\mathbb{R}^5$ the resulting movement in the two-dimensional plane is
 $
     \vec{v_a} := \begin{pmatrix}
         a_2 - a_1 \\
@@ -184,23 +210,15 @@ The OT distance under both cost functions has a simple closed-form solution when
 
 \subsection{Baselines}
 
-\textcolor{red}{TODO: Adjust}
-
-We implement PPO with fictitious self-play (FSP) \cite{heinrich2015fictitious} as a baseline to compare our naive-self play implementation. During training, we maintain a pool of frozen past policies, where a new policy is added to the pool every 25 training updates. The learner is the chaser (while the runner is fixed) in half of the parallel environments and vice versa in the other half; in both cases the learner is playing against a uniformly sampled policy from the pool. Therefore, the learner is optimizing against the uniform average of the past policies rather than the current policy, which carries game-theoretic convergence guarantees for the average policy.
+We implement PPO with fictitious self-play (FSP) \cite{heinrich2015fictitious} as a baseline for naive self-play. During training, we maintain a pool of frozen past policies, and a new snapshot of the learner is added to the pool every 100 training updates. The learner is the chaser (while the runner is fixed) in half of the parallel environments and vice versa in the other half. In both cases the learner plays against a policy sampled from the pool at the start of each episode. In classic FSP the opponent is sampled uniformly from the whole pool, so the learner optimizes against the uniform average of its past policies rather than the current policy, which carries game-theoretic convergence guarantees for the average policy. Since early snapshots are weak and slow learning down, we also use $\delta$-uniform sampling \citep{bansal2018emergent}: opponents are sampled uniformly from only the most recent $(1-\delta)$ fraction of the pool, with $\delta=0$ recovering classic FSP. We evaluate both the final policy and the average policy, i.e., the uniform mixture over the same window of snapshots. Since FSP may need different PPO settings than naive self-play, we tune its clipping threshold, entropy bonus and $\delta$ separately rather than reusing the best self-play settings (Experiment~2).
 
 \section{Experiments}
 
 \subsection{Setup}
 
-\subsubsection{Experiment 0: Preliminary Sweep}
-
-\textcolor{red}{TODO: Adjust}
-
-\textcolor{red}{For each configuration, we run the experiment for 5 different seeds. For each run, trajectories are collected on 8 different copies of the game and used together for advantage estimation. For each training step and environment we collect \texttt{num\_steps} many rollout steps. That leads to a sample with $2\cdot 8\cdot\texttt{num\_steps}$ transitions (since we have 2 agents). With these samples, we form \texttt{num\_minibatches}-many minibatches and conduct one gradient step for each minibatch. We repeat this for \texttt{update\_epochs} many update epochs. We set the overall training budget to 2 million steps (summed across environments).}
-
 \subsubsection{Experiment 1: Hyperparameter Tuning of Vanilla PPO}
 
-We sweep the following parameters, which are fixed to the bold values in the preliminary sweep:
+For each configuration, we train five seeds. In each update, trajectories are collected from 8 parallel copies of the game for \texttt{num\_steps} steps each, giving $2\cdot 8\cdot\texttt{num\_steps}$ transitions (one per agent). We split these into \texttt{num\_minibatches} minibatches, take one gradient step per minibatch, and repeat for \texttt{update\_epochs} epochs. We sweep the following parameters:
 \begin{itemize}
     \item Entropy bonus (\texttt{ent\_coef}): 0.0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2
     \item Clipping threshold (\texttt{clip\_coef}): 0.1, 0.2, 0.3
@@ -218,13 +236,27 @@ The remaining fixed parameters are chosen similarly to the best PPO configuratio
 
 \subsubsection{Experiment 2: Baseline Comparison}
 
-\textcolor{red}{TODO: Adjust}
-
-\textcolor{red}{To obtain an initial comparison for the midway report against a fictitious-play baseline, we train FSP with the configuration that had the lowest mean NashConv in Experiment 1 (\texttt{ent\_coef} 0.01, \texttt{clip\_coef} 0.1), for 3 seeds, matching naive self-play in samples per update and number of updates. FSP hyperparameters were not tuned separately. For the final report, we will also implement policy-space response oracles (PSRO) \cite{lanctot2017unified} and tune both FSP and PSRO with smaller hyperparameter sweeps.}
+We train FSP with five seeds per configuration. Since only one agent per environment learns, we double the parallel environments and total steps to match naive self-play in samples per update (2048) and number of updates (3906). We sweep the following parameter:
+\begin{itemize}
+    \item Opponent-sampling window (\texttt{pool\_delta}): 0, 0.5, 0.9
+\end{itemize}
+We set the following fixed parameters:
+\begin{itemize}
+    \item PPO settings of the best configuration from Experiment~1: \texttt{clip\_coef} 0.2, \texttt{ent\_coef} 0
+    \item Number of parallel environments (\texttt{num\_envs}): 16
+    \item Total number of steps (\texttt{total\_steps}): 8000000
+    \item Snapshot interval (\texttt{snapshot\_every}): 100 updates, giving a final pool of 39 snapshots
+\end{itemize}
+We then tune FSP's own PPO settings at the best window, $\delta=0.9$, with three seeds per new setting, and add two seeds to the best one:
+\begin{itemize}
+    \item Clipping threshold (\texttt{clip\_coef}): 0.1, 0.2, 0.3
+    \item Entropy bonus (\texttt{ent\_coef}): 0, 0.01
+\end{itemize}
+The setting \texttt{clip\_coef} 0.2, \texttt{ent\_coef} 0 is the run above. All other parameters, including the best-response settings, are as in Experiment~1. By tuning specifically for FSP, we believe the subsequent comparison of results is reasonable.
 
 \subsubsection{Experiment 3: Geometric-Aware Behavior Constraints}\label{section:experiment-3}
 
-We first sweep over different adaptive penalties and corresponding target distances. For each of the following configurations, we run 3 different seeds:
+We first sweep over different adaptive penalties and corresponding target distances. In this sweep, ratio clipping is disabled (\texttt{clip\_policy}: \texttt{false}), so the adaptive penalty is the only trust region. Since the OT distances are much smaller than the KL divergence for the same policy update (roughly $0.07\times$ for \texttt{tanh-action} and $0.015\times$ for \texttt{tanh-movement} in short pilot runs), each target range is the KL range rescaled accordingly. For each of the following configurations, we run 3 different seeds, and later add two more seeds (five in total) for the best target of each penalty:
 \begin{itemize}
     \item Penalty: \texttt{kl}, Target distance (\texttt{penalty\_target}): 0.003, 0.01, 0.03
     \item Penalty: \texttt{tanh-action}, Target distance (\texttt{penalty\_target}): 0.0002, 0.0007, 0.002
@@ -232,10 +264,11 @@ We first sweep over different adaptive penalties and corresponding target distan
 \end{itemize}
 We fixed the following parameters:
 \begin{itemize}
-    \item Clipping threshold (\texttt{clip\_coef}): 0.2
+    \item Policy ratio clipping (\texttt{clip\_policy}): \texttt{false} (\texttt{clip\_coef} 0.2 still sets value-function clipping)
     \item Entropy bonus (\texttt{ent\_coef}): 0.0
+    \item Initial penalty coefficient (\texttt{penalty\_coef\_init}): 1.0
 \end{itemize}
-All other parameters are chosen as in Experiment 1. Then, we identified the best performing target distances for each distance penalty in terms of exploitability. We then ran another sweep for those best configurations to examine the joint effect of clipping and adaptive penalties:
+All other parameters are chosen as in Experiment 1. Then, we identified the best performing target distance for each penalty in terms of exploitability. We then ran a follow-up sweep with five seeds each, to examine the joint effect of clipping and adaptive penalties at those targets, and to check one smaller target for each OT penalty (the best OT targets were the smallest in the first sweep):
 \begin{itemize}
     \item Penalty: \texttt{kl}, \texttt{penalty\_target}: 0.01, \texttt{clip\_policy}: \texttt{true}, \texttt{clip\_coef}: 0.2
     \item Penalty: \texttt{tanh-action}, \texttt{penalty\_target}: 0.0002, \texttt{clip\_policy}: \texttt{true}, \texttt{clip\_coef}: 0.2
@@ -245,30 +278,28 @@ All other parameters are chosen as in Experiment 1. Then, we identified the best
 \end{itemize}
 Again, all other parameters are fixed and chosen as in Experiment 1.
 
-\subsection{Evaluation Metrics}
+\subsection{Evaluation Metrics}\label{section:evaluation-metrics}
 
-Since the return in a zero-sum game depends on the opponent, we evaluate policies by their \emph{exploitability}: how much a best-responding opponent can gain against them. We use \textsc{NashConv} \cite{lanctot2017unified}, the sum over both roles of the best response's gain in return over the policy's own return in self-play, which is zero at a Nash equilibrium. In large discrete games this can be computed exactly by tree search \citep{rudolph2026reevaluating}, but in our continuous game the exact best response is intractable. We therefore approximate it by training a best response for each role with PPO (1 million steps, warm-started from the evaluated policy) and measure returns over 200 episodes. Because the best response is learned, the resulting \textsc{NashConv} is an estimate, and a weaker best response can only make the policy look less exploitable. Hence, the estimate is a lower bound for the true exploitability. We also report cross-play and matches against random and scripted opponents.
+Since the return in a zero-sum game depends on the opponent, we evaluate policies by their \emph{exploitability}: how much a best-responding opponent can gain against them. We use \textsc{NashConv} \cite{lanctot2017unified}, the sum over both roles of the best response's gain in return over the policy's own return in self-play, which is zero at a Nash equilibrium. In large discrete games this can be computed exactly by tree search \citep{rudolph2026reevaluating}, but in our continuous game the exact best response is intractable. We therefore approximate it by training a best response for each role with PPO (1 million steps, warm-started from the evaluated policy) and measure returns over 200 episodes. Because the best response is learned, the resulting \textsc{NashConv} is an estimate, and a weaker best response can only make the policy look less exploitable. Hence, the estimate is a lower bound for the true exploitability. For each role we train four best responses with different seeds and report the strongest, using separate evaluation episodes for selecting and for reporting it.
+
+\paragraph{Peer bound.} Learned best responses can miss strategies far from their starting point. Every policy we trained is itself a valid (if not optimal) response, so the gain of the best other trained policy in each role is also a lower bound on the best-response gain. For each policy and role we therefore take the larger of the learned best response's gain and the best peer's gain, and call the sum \emph{peer-augmented} \textsc{NashConv}. Peers are selected among the 72 policies of the cross-method comparison and the FSP tuning sweep using the cross-play episodes, and their gain is then re-measured on 1000 fresh episodes as a paired difference to the policy's own self-play return, so that picking the best of many peers does not inflate the bound. This matters in practice: for every good self-play policy, the runner of another policy (usually the KL-penalty runner) gains about 11 against its chaser, while the learned runner best responses found only 1 to 6. Warm-started from the policy's own runner, they appear to stay close to it. We report peer-augmented \textsc{NashConv} as the primary metric where available (Figure~\ref{fig:expl-distance}, Tables~\ref{tab:fsp} and \ref{tab:penalty}), and learned-only \textsc{NashConv} for the full entropy sweep. \textcolor{red}{TODO: check the 3M-step sentence against what was actually run (which policies)}
+
+We also report \emph{head-to-head} (cross-play) returns: within each sweep, every chaser seed of one configuration plays every runner seed of another for 200 episodes with stochastic policies. Per configuration, we report the mean return it earns as chaser minus the mean chaser return it concedes as runner (\emph{net return}). Unlike \textsc{NashConv}, this measures strength against the population of policies we trained rather than against a worst-case opponent.
 
 \subsection{Results and Key Insights}
 
-\subsubsection{Experiment 0: Results}
-
-\textcolor{red}{TODO: Insert}
-
 \subsubsection{Experiment 1: Results}
-
-\textcolor{red}{TODO: head to head eval?}
 
 \begin{figure}[ht]
     \centering
     \includegraphics[width=.8\textwidth]{final report/entropy_sweep.png}
-    \caption{Plot of exploitability against entropy bonus. Lower entropy performs better and leads to a lower explitability across all clipping coefficients.}
+    \caption{Plot of exploitability against entropy bonus. Lower entropy performs better and leads to a lower exploitability across all clipping coefficients.}
     \label{fig:expl-entropy}
 \end{figure}
 
 \begin{table}[ht]
     \centering
-    \caption{Entropy and clipping sweep for tanh-squashed self-play PPO. Configurations are sorted by mean NashConv across five training seeds (lower is better). NashConv std is the sample standard deviation across seeds. Best-response gains and policy standard deviations are seed means. Policy std is measured before tanh squashing.}
+    \caption{Entropy and clipping sweep for tanh-squashed self-play PPO. Configurations are sorted by mean NashConv across five training seeds (lower is better). NashConv std is the sample standard deviation across seeds. Best-response gains and policy standard deviations are seed means. Policy std is measured before tanh squashing. Cross-play net return: mean chaser return the configuration earns against all 21 configurations minus the mean chaser return it concedes as runner (every chaser seed against every runner seed, 200 episodes per pair; higher is stronger).}
     \label{tbl:entropy-clip-tanh-results}
     \small
     \setlength{\tabcolsep}{4pt}
@@ -280,79 +311,155 @@ Since the return in a zero-sum game depends on the opponent, we evaluate policie
         \texttt{ent\_coef} & \texttt{clip\_coef}
           & Mean & Std & Chaser & Runner & Std & Net return & Number \\
         \hline
-        0     & 0.2 &  2.9 & 2.1 &  1.4 &  1.6 & 0.3 & --- &  7 \\
-        0.005 & 0.2 &  6.5 & 5.6 &  2.6 &  3.9 & 0.4 & --- &  8 \\
-        0.01  & 0.3 &  8.1 & 2.5 &  3.4 &  4.7 & 0.3 & --- & 16 \\
-        0.005 & 0.3 &  9.0 & 7.8 &  4.0 &  5.0 & 0.2 & --- & 15 \\
-        0     & 0.1 &  9.0 & 2.4 &  1.4 &  7.6 & 0.4 & --- &  0 \\
-        0.01  & 0.2 & 10.1 & 3.0 &  4.9 &  5.2 & 0.4 & --- &  9 \\
-        0.005 & 0.1 & 10.6 & 3.4 &  2.6 &  8.0 & 0.5 & --- &  1 \\
-        0     & 0.3 & 12.1 & 6.1 &  4.5 &  7.6 & 0.2 & --- & 14 \\
-        0.01  & 0.1 & 12.4 & 1.3 &  5.2 &  7.2 & 0.5 & --- &  2 \\
-        0.02  & 0.3 & 13.8 & 1.1 &  7.6 &  6.1 & 0.5 & --- & 17 \\
-        0.02  & 0.1 & 16.9 & 2.3 & 10.0 &  6.9 & 0.6 & --- &  3 \\
-        0.02  & 0.2 & 18.3 & 3.3 &  9.8 &  8.5 & 0.5 & --- & 10 \\
-        0.05  & 0.3 & 32.9 & 2.3 & 19.7 & 13.2 & 0.7 & --- & 18 \\
-        0.05  & 0.1 & 33.0 & 2.3 & 20.9 & 12.1 & 0.7 & --- &  4 \\
-        0.05  & 0.2 & 33.4 & 1.2 & 20.7 & 12.7 & 0.7 & --- & 11 \\
-        0.1   & 0.1 & 41.1 & 1.1 & 30.8 & 10.3 & 0.8 & --- &  5 \\
-        0.1   & 0.3 & 41.1 & 0.5 & 30.8 & 10.3 & 0.8 & --- & 19 \\
-        0.1   & 0.2 & 41.4 & 0.6 & 31.3 & 10.2 & 0.8 & --- & 12 \\
-        0.2   & 0.3 & 47.9 & 1.4 & 41.6 &  6.3 & 0.8 & --- & 20 \\
-        0.2   & 0.2 & 48.0 & 0.6 & 41.5 &  6.5 & 0.8 & --- & 13 \\
-        0.2   & 0.1 & 49.2 & 1.3 & 43.0 &  6.3 & 0.8 & --- &  6 \\
+        0     & 0.2 &  2.9 & 2.1 &  1.4 &  1.6 & 0.3 &   +10.8 &  7 \\
+        0.005 & 0.2 &  6.5 & 5.6 &  2.6 &  3.9 & 0.4 &   +12.9 &  8 \\
+        0.01  & 0.3 &  8.1 & 2.5 &  3.4 &  4.7 & 0.3 &   +10.5 & 16 \\
+        0.005 & 0.3 &  9.0 & 7.8 &  4.0 &  5.0 & 0.2 &    +9.2 & 15 \\
+        0     & 0.1 &  9.0 & 2.4 &  1.4 &  7.6 & 0.4 &    +9.4 &  0 \\
+        0.01  & 0.2 & 10.1 & 3.0 &  4.9 &  5.2 & 0.4 &   +10.2 &  9 \\
+        0.005 & 0.1 & 10.6 & 3.4 &  2.6 &  8.0 & 0.5 &   +12.4 &  1 \\
+        0     & 0.3 & 12.1 & 6.1 &  4.5 &  7.6 & 0.2 &  $-6.7$ & 14 \\
+        0.01  & 0.1 & 12.4 & 1.3 &  5.2 &  7.2 & 0.5 &    +9.5 &  2 \\
+        0.02  & 0.3 & 13.8 & 1.1 &  7.6 &  6.1 & 0.5 &    +7.6 & 17 \\
+        0.02  & 0.1 & 16.9 & 2.3 & 10.0 &  6.9 & 0.6 &    +5.9 &  3 \\
+        0.02  & 0.2 & 18.3 & 3.3 &  9.8 &  8.5 & 0.5 &    +6.3 & 10 \\
+        0.05  & 0.3 & 32.9 & 2.3 & 19.7 & 13.2 & 0.7 &  $-3.8$ & 18 \\
+        0.05  & 0.1 & 33.0 & 2.3 & 20.9 & 12.1 & 0.7 &  $-3.3$ &  4 \\
+        0.05  & 0.2 & 33.4 & 1.2 & 20.7 & 12.7 & 0.7 &  $-3.9$ & 11 \\
+        0.1   & 0.1 & 41.1 & 1.1 & 30.8 & 10.3 & 0.8 & $-10.7$ &  5 \\
+        0.1   & 0.3 & 41.1 & 0.5 & 30.8 & 10.3 & 0.8 & $-11.6$ & 19 \\
+        0.1   & 0.2 & 41.4 & 0.6 & 31.3 & 10.2 & 0.8 & $-11.2$ & 12 \\
+        0.2   & 0.3 & 47.9 & 1.4 & 41.6 &  6.3 & 0.8 & $-18.2$ & 20 \\
+        0.2   & 0.2 & 48.0 & 0.6 & 41.5 &  6.5 & 0.8 & $-17.8$ & 13 \\
+        0.2   & 0.1 & 49.2 & 1.3 & 43.0 &  6.3 & 0.8 & $-17.5$ &  6 \\
         \hline
     \end{tabular}
 \end{table}
 
-The results (explotability, best response gains, and cross-play net returns) of Experiment 1 can be found in Table \ref{tbl:entropy-clip-tanh-results}. A plot of the explotability against the entropy coefficient for different clipping coefficients can be found in Figure \ref{fig:expl-entropy}.
+The results (exploitability, best response gains, and cross-play net returns) of Experiment 1 can be found in Table \ref{tbl:entropy-clip-tanh-results}. A plot of the exploitability against the entropy coefficient for different clipping coefficients can be found in Figure \ref{fig:expl-entropy}.
 
-\paragraph{Interpretation.} First of all, we can see that a lower entropy bonus performs better across all clipping coefficients. A higher entropy bonus makes the learned policy more exploitable. This phenomenon is opposite to the one in \cite{rudolph2026reevaluating}, who find that a higher entropy bonus generally leads to much better policies in terms of exact exploitability.
+\paragraph{Interpretation.} First of all, we can see that a lower entropy bonus performs better across all clipping coefficients. A higher entropy bonus makes the learned policy more exploitable: at clip 0.2, raising the bonus from 0 to 0.2 raises mean \textsc{NashConv} from 2.9 to 48.0, and the policy standard deviation from 0.3 to 0.8. This phenomenon is opposite to the one in \cite{rudolph2026reevaluating}, who find that a higher entropy bonus generally leads to much better policies in terms of exact exploitability. The best-response gains show where the exploitability comes from: the gain of a best-responding chaser grows from 1.4 to 41.5, while the gain of a best-responding runner stays below 13 for every configuration. A noisy runner is easy to catch, while noise in the chaser costs comparatively little. The clipping threshold matters much less than the entropy bonus; with no bonus, clip 0.2 has the lowest learned \textsc{NashConv} (2.9 vs.\ 9.0 and 12.1). The peer bound (Section~\ref{section:evaluation-metrics}) raises clip 0.2 to $13.2\pm3.3$ but leaves the high-entropy policy unchanged ($48.0\pm0.6$), so the entropy effect holds, while the small learned values of the best configurations mostly reflect weak runner best responses. \textcolor{red}{TODO: peer bound not computed for clip 0.1 / 0.3 without bonus; soften 'clip 0.2 is best' or ask for those}
+
+Head-to-head returns agree with this ranking at the extremes: every configuration with a bonus of at least 0.05 has a negative net return, and the bonus of 0.2 is the weakest at every clipping threshold. Among the low-entropy configurations, however, the order differs: a small bonus of 0.005 has the highest net return (+12.9 at clip 0.2, vs.\ +10.8 without bonus), and clip 0.3 without bonus is an outlier with a negative net return ($-6.7$). We discuss this difference between the two metrics in Section~\ref{section:discussion}.
 
 \subsubsection{Experiment 2: Results}
 
-\textcolor{red}{TODO: Insert results (exploitability table) and plots (head-to-head)}
+Table~\ref{tab:fsp} compares FSP with naive self-play. With the same PPO settings and sample budget, every FSP variant is more exploitable than naive self-play (peer-augmented \textsc{NashConv} 24.3 to 45.7 vs.\ 13.2; learned-only 19.4 to 30.9 vs.\ 2.9), and much less consistent across seeds: uniform FSP ranges from 15.9 to 68.4. Restricting opponents to recent snapshots helps: $\delta=0.9$ lowers the mean \textsc{NashConv} of the final policy by about a third relative to uniform sampling and halves its standard deviation, and it also wins the head-to-head comparison against $\delta=0.5$ (net return $+2.3$). The average policy, which is the object of FSP's convergence guarantee, is not less exploitable than the final policy, but it varies less across seeds. For FSP, the best-responding runner gains more than the best-responding chaser for every variant, so the FSP chaser is the weaker role. The cross-method head-to-head (Figure~\ref{fig:h2h-methods}) agrees: the self-play policy (clip 0.2) beats every FSP variant in both roles. As chaser it earns 41.1, 35.7 and 33.4 against the uniform, $\delta=0.5$ and $\delta=0.9$ FSP runners (30.9 against itself), and as runner it concedes only 17.0, 25.2 and 28.3 to the corresponding FSP chasers. Uniform FSP has the lowest net return of all entropy-free methods ($-13.9$).
+
+\paragraph{Tuned FSP.} Tuning FSP's own PPO settings closes most of the gap (bottom of Table~\ref{tab:fsp}). The best setting, clip 0.1 without entropy bonus, reaches a peer-augmented \textsc{NashConv} of $16.4\pm4.0$ over five seeds, against 11.7 to 18.3 for the entropy-free self-play variants and 13.2 for clip 0.2 alone; the other working settings reach 17.4 to 18.8. Clip 0.3 without bonus collapsed in all three seeds: its chaser scores about 3 against its own runner (about 30 is typical), and since its learned best-response chaser is warm-started from that chaser, it stays stuck and reports a misleadingly low learned \textsc{NashConv} (6.7), whereas other trained chasers gain about 65 against its runner (peer-augmented 67.8). In the tuning sweep's head-to-head, the best setting is also the strongest (net return $+12.4$).
+
+These results support the policy gradient hypothesis of \cite{rudolph2026reevaluating} in our continuous-action game: naive self-play is at least as good as FSP, needs no additional tuning, and is more reliable. With FSP's own settings tuned, the remaining gap to the best self-play variants is small (16.4 vs.\ 11.7 to 13.2) and only borderline significant with five seeds. \textcolor{red}{TODO: decide how strongly to phrase this; tuned FSP was selected as the best of five settings on seeds 0--2, which favors FSP}
 
 \begin{table}[h]
 \centering
 \small
-\begin{tabular}{l|cc|cc|cc}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{l|cc|cc|cc|cc}
 \toprule
- & \multicolumn{2}{c|}{NashConv} & \multicolumn{2}{c|}{Best-response gain} & \multicolumn{2}{c}{Return vs.\ self-play policies} \\
-Policy & mean & std & chaser & runner & as chaser & as runner \\
+ & \multicolumn{6}{c|}{Final policy} & \multicolumn{2}{c}{Average policy} \\
+ & \multicolumn{2}{c|}{Peer-aug.\ NashConv} & \multicolumn{2}{c|}{Learned NashConv} & \multicolumn{2}{c|}{Learned BR gain} & \multicolumn{2}{c}{Learned NashConv} \\
+Policy & mean & std & mean & std & chaser & runner & mean & std \\
 \midrule
-Naive self-play & \textbf{23.4} & 5.8 & 3.0 & 20.4 & 30.7 & $-30.7$ \\
-FSP, average policy & 68.0 & 5.9 & 21.6 & 46.4 & 11.6 & $-38.4$ \\
-FSP, final iterate & 82.9 & 9.2 & 18.3 & 64.7 & 14.4 & $-45.0$ \\
+Naive self-play & \textbf{13.2} & 3.3 & 2.9 & 2.1 & 1.4 & 1.6 & --- & --- \\
+FSP, $\delta=0$ (uniform) & 45.7 & 22.2 & 30.9 & 23.2 & 12.9 & 18.0 & 29.7 & 13.6 \\
+FSP, $\delta=0.5$ & 31.9 & 18.5 & 28.8 & 20.9 & 7.3 & 21.4 & 28.4 & 11.8 \\
+FSP, $\delta=0.9$ & 24.3 & 7.3 & 19.4 & 10.7 & 7.0 & 12.5 & 20.7 & 11.9 \\
+\midrule
+\multicolumn{9}{l}{FSP, $\delta=0.9$, tuned PPO settings} \\
+\quad clip 0.1, ent 0 (5 seeds) & 16.4 & 4.0 & 11.3 & 7.6 & 2.2 & 9.1 & 11.3 & 9.1 \\
+\quad clip 0.1, ent 0.01 & 17.7 & 0.9 & 15.0 & 2.9 & 5.3 & 9.7 & 14.2 & 3.0 \\
+\quad clip 0.2, ent 0.01 & 17.4 & 1.2 & 9.1 & 0.7 & 6.1 & 3.0 & 10.2 & 2.6 \\
+\quad clip 0.3, ent 0.01 & 18.8 & 5.5 & 16.3 & 7.8 & 7.7 & 8.6 & 17.5 & 6.1 \\
+\quad clip 0.3, ent 0 (collapsed) & 67.8 & 4.2 & 6.7 & 7.2 & 4.7 & 1.9 & 6.4 & 5.1 \\
 \bottomrule
 \end{tabular}
-\caption{Naive self-play vs.\ FSP with identical PPO settings and a matched number of samples.}
+\caption{Naive self-play vs.\ FSP. Top: identical PPO settings (\texttt{clip\_coef} 0.2, \texttt{ent\_coef} 0), a matched number of samples per update and updates, and five seeds each. $\delta$ is the fraction of the oldest snapshots excluded from opponent sampling. Bottom: FSP with its own clipping threshold and entropy bonus, three seeds unless stated. Peer-augmented \textsc{NashConv} takes, per role, the larger of the learned best response's gain and the best other trained policy's gain (Section~\ref{section:evaluation-metrics}). The average policy is the uniform mixture over the sampled snapshots. Best-response gains are seed means.}
 \label{tab:fsp}
 \end{table}
 
 \subsubsection{Experiment 3: Results}
 
+Table~\ref{tab:penalty} lists all penalty runs, Figure~\ref{fig:expl-distance} compares the best run of each trust region, and Figure~\ref{fig:expl-kl-between-updates} plots exploitability against the realized KL divergence per update.
+
+\paragraph{Penalty screen.} Without ratio clipping, the adaptive KL penalty with target 0.01 has the lowest learned \textsc{NashConv} of all our experiments ($2.1\pm0.5$ over five seeds), and is comparable to clipping alone ($2.9\pm2.1$). With the peer bound, both rise to about 13 ($12.9\pm2.4$ vs.\ $13.2\pm3.3$), so the two are equally exploitable; the KL penalty's lower and more consistent learned value mainly reflects runner best responses that fail against it. \textcolor{red}{TODO: the rest of this paragraph uses learned-only numbers for the non-selected targets (no peer bound for those)} Both a tighter and a looser KL target are clearly worse (8.3 and 9.3), so the target matters. Neither OT penalty comes close. The lowest OT means in the screen (4.9 for \texttt{tanh-action} and 12.9 for \texttt{tanh-movement}) come from the loosest targets, where the penalty switched off; they vary strongly across seeds and are among the weakest policies head-to-head. Among targets that keep the penalty active, the smallest screened target is best for both distances (8.9 for \texttt{tanh-action} and 16.6 for \texttt{tanh-movement}, five seeds each), and the follow-up runs with even smaller targets are worse (15.9 and 28.6). Larger OT targets let the policy change by a KL of 0.8 to 16 per update (Table~\ref{tab:penalty}), i.e., the OT penalty stops constraining the update; we analyze this in Section~\ref{section:discussion}.
+
+\paragraph{Penalties with clipping.} With learned best responses, adding ratio clipping on top of the best penalty makes the KL penalty worse than either method alone ($4.9\pm3.3$), and lowers the mean \textsc{NashConv} of the OT penalties (\texttt{tanh-action}: $6.4\pm8.8$ vs.\ $8.9\pm6.4$; \texttt{tanh-movement}: $12.2\pm8.4$ vs.\ $16.6\pm6.5$). With the peer bound, the differences shrink: KL with clipping is nominally the least exploitable method ($11.7\pm2.0$), the OT penalties land at 14.3 to 18.3 with or without clipping, and all these differences are within about one standard deviation across seeds (Figure~\ref{fig:expl-distance}).
+
+\paragraph{Matched step size.} Figure~\ref{fig:expl-kl-between-updates} shows that, with learned best responses, the KL penalty's advantage is not only a matter of a different step size: at a similar realized KL per update ($\approx 10^{-2}$), both OT penalties are more exploitable than the KL penalty. \textcolor{red}{TODO: this figure is learned-only; with the peer bound the KL vs OT gap at the best targets is smaller (12.9 vs 14.3 / 18.3). Keep, caveat, or drop?}
+
+\paragraph{Head-to-head.} Within the penalty screen, the head-to-head ranking differs from the \textsc{NashConv} ranking: KL with target 0.03 has the highest net return (+17.2) and KL with target 0.01 only +4.0, while the three configurations whose OT penalty switched off are the weakest ($-9.4$ to $-30.6$). Figure~\ref{fig:h2h-methods} compares all methods directly (five seeds each, every chaser seed against every runner seed). All entropy-free self-play methods are close (net returns $+4.2$ to $+7.4$), with one exception: the KL penalty without clipping has a net return of only $+0.6$, because it is the weakest chaser among them (19.6 vs.\ 28 to 31) while also being the strongest runner (it concedes 19.0, the least of all methods). FSP with uniform sampling and the high-entropy policy are the weakest overall ($-13.9$ and $-17.4$).
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=.8\textwidth]{final report/head_to_head_tournament_tanh.png}
+    \caption{Head-to-head returns across methods. Each cell is the mean chaser return of the row method's chaser against the column method's runner, averaged over all $5\times5$ seed pairs (200 episodes each, stochastic policies). Self-play methods use entropy bonus 0 unless stated; FSP rows use the final policy.}
+    \label{fig:h2h-methods}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcrrccc}
+\toprule
+Penalty & Target & Ratio clip & \multicolumn{2}{c}{Learned \textsc{NashConv}} & Peer-aug. & KL per update & Policy std \\
+ & & & mean & std & \textsc{NashConv} & (median) & (final) \\
+\midrule
+KL & 0.003 & off & 8.3 & 3.0 & --- & 0.0029 & 0.66 \\
+KL & 0.01 & off & \textbf{2.1} & 0.5 & $12.9\pm2.4$ & 0.0089 & 0.95 \\
+KL & 0.03 & off & 9.3 & 2.7 & --- & 0.025 & 1.16 \\
+\texttt{tanh-action} & 0.0002 & off & 8.9 & 6.4 & $14.3\pm2.2$ & 0.014 & 0.55 \\
+\texttt{tanh-action} & 0.0007 & off & 15.4 & 0.2 & --- & 0.79 & 0.29 \\
+\texttt{tanh-action} & 0.002 & off & 4.9 & 6.6 & --- & 16.2 & 0.13 \\
+\texttt{tanh-movement} & 0.00005 & off & 16.6 & 6.5 & $18.3\pm4.4$ & 0.0029 & 0.52 \\
+\texttt{tanh-movement} & 0.00015 & off & 17.9 & 8.2 & --- & 0.015 & 0.50 \\
+\texttt{tanh-movement} & 0.0005 & off & 12.9 & 11.5 & --- & 3.0 & 0.22 \\
+\midrule
+KL & 0.01 & 0.2 & 4.9 & 3.3 & $\mathbf{11.7}\pm2.0$ & 0.0095 & 0.30 \\
+\texttt{tanh-action} & 0.0002 & 0.2 & 6.4 & 8.8 & $14.8\pm4.8$ & 0.018 & 0.23 \\
+\texttt{tanh-movement} & 0.00005 & 0.2 & 12.2 & 8.4 & $14.6\pm6.5$ & 0.0045 & 0.33 \\
+\texttt{tanh-action} & 0.00007 & off & 15.9 & 7.2 & --- & 0.0029 & 0.57 \\
+\texttt{tanh-movement} & 0.00002 & off & 28.6 & 7.8 & --- & 0.0008 & 0.53 \\
+\midrule
+None (clip only) & --- & 0.2 & 2.9 & 2.1 & $13.2\pm3.3$ & --- & 0.3 \\
+\bottomrule
+\end{tabular}
+\caption{All adaptive-penalty runs (entropy bonus 0). Top: penalty screen, ratio clipping off, three seeds (five for KL 0.01, \texttt{tanh-action} 0.0002 and \texttt{tanh-movement} 0.00005). Middle: follow-up, five seeds. Peer-augmented \textsc{NashConv} (mean $\pm$ std, Section~\ref{section:evaluation-metrics}) is computed for the five-seed configurations of the cross-method comparison only. KL per update is the median over the second half of training; policy std is measured before $\tanh$ squashing.}
+\label{tab:penalty}
+\end{table}
+
 \begin{figure}[ht]
     \centering
     \includegraphics[width=.8\textwidth]{final report/method_comparison.png}
-    \caption{Comparison of different behavior constraints.}
+    \caption{Exploitability of each trust region (entropy bonus 0) and of the FSP baselines (final policy). Pale bars: \textsc{NashConv} from learned best responses only; solid bars: peer-augmented \textsc{NashConv}, which per role takes the larger of the learned best response's gain and the best other trained policy's gain. Both are lower bounds on the true exploitability. Each dot is a training seed; bars show the mean and error bars one SD across seeds. The last bar is FSP with tuned PPO settings (clip 0.1, entropy bonus 0), the best of five settings selected on three seeds, with two more seeds added.}
     \label{fig:expl-distance}
 \end{figure}
 
 \begin{figure}[ht]
     \centering
     \includegraphics[width=.8\textwidth]{final report/penalty_matched_kl.png}
-    \caption{Comparison of different behavior constraints.}
+    \caption{Exploitability against the measured KL divergence between consecutive policies (median per update over the second half of training) for every penalty and target run with ratio clipping disabled. At a matched step size, the adaptive KL penalty is less exploitable than both OT penalties. The dashed line and band show clipping alone (clip 0.2, mean $\pm$ one SD).}
     \label{fig:expl-kl-between-updates}
 \end{figure}
 
-\section{Discussion}
+\section{Discussion}\label{section:discussion}
 
-\paragraph{Risks and mitigation.} The main risk we face is sweep runtime. To mitigate this, we can run sweeps in stages, possibly one seed per configuration first, followed up with more seeds for promising configurations. Additionally, \textsc{NashConv} varies strongly across seeds; we will either need to use more seeds (thereby increasing runtime), or check that a longer best-response training run does not change the output. Lastly, we noticed a very large entropy for a coefficient of 0.2. Therefore, we investigate lower entropy coefficients for the sweeps run for the final report.
+\paragraph{Entropy.} Unlike in the games studied by \cite{rudolph2026reevaluating}, a larger entropy bonus made our policies more exploitable. One possible explanation is the structure of the game. Both are imperfect-information games in the sense of \cite{rudolph2026reevaluating}, but for different reasons. In their games, players hold private information (hidden dice or hidden moves), so equilibrium play generally has to randomize, and a policy that collapses to near-deterministic play is easy to exploit. In our version of Simple Tag, both agents observe the full state (positions and velocities); the only hidden information is the opponent's simultaneous action. Our results suggest that low-noise play is close to optimal here, and that action noise mainly costs control precision: a runner that cannot steer precisely gets caught. The best-response gains are consistent with this, as high-entropy policies are exploited almost entirely through the runner role. We did not test this explanation directly, e.g., by hiding part of the state.
 
-\paragraph{Reflection.} We overestimated our sweeping capabilities given that the environment steps on CPU. Therefore, we had to think carefully about the sweep parameters. Additionally, computing exploitability is more expensive than initially anticipated since each seed varies and requires more seeds. We may have to narrow the proposed hyperparameter grid for the final report due to computational constraints.
+\paragraph{Why the OT penalties do not help.} We compute the OT distances on the $\tanh$-squashed actions. In the saturated regions of $\tanh$, large changes of the underlying Gaussian move the squashed actions very little, so the OT distance stays small even when the policy changes a lot. Figure~\ref{fig:w2-saturation} shows the consequence for a loose \texttt{tanh-action} target: the policy pushes its actions into saturation and its standard deviation collapses from 0.6 to about 0.13, the KL divergence per update grows by three orders of magnitude, and since the measured OT distance still stays below the target, the adaptive coefficient is halved after every update until the penalty is effectively switched off. Tight OT targets avoid the collapse, but then constrain the policy more than the KL penalty does at its best target (final policy std 0.55 vs.\ 0.95). Measuring the distance on the Gaussian before squashing, where the $W_2$ distance has a closed form, would avoid the saturation effect and is a natural next step.
 
-\paragraph{Desired feedback.} We would appreciate feedback on the experimental setup for the final report, as well as our conclusions drawn from the preliminary sweep.
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\textwidth]{final report/w2_saturation.png}
+    \caption{Policy standard deviation, KL divergence per update and adaptive penalty coefficient during training, for one seed each of the KL penalty (target 0.01), a tight \texttt{tanh-action} target (0.0002) and a loose one (0.002). The coefficient is plotted with a floor of $10^{-4}$. All coefficients drop at the end of training, when the annealed learning rate makes updates very small.}
+    \label{fig:w2-saturation}
+\end{figure}
+
+\paragraph{Exploitability vs.\ head-to-head strength.} The two metrics agree on the large effects (high entropy and saturated OT policies are weak in both), but not on the ranking among good policies: the configuration with the lowest learned \textsc{NashConv} (KL, target 0.01) has one of the lower net returns, both in the penalty screen and across methods, where it is the strongest runner but a weak chaser. With the peer bound, the good policies are close in \textsc{NashConv} as well (11.7 to 18.3). \textcolor{red}{TODO: revisit this paragraph: the peer bound uses cross-play, so the two metrics are no longer independent} \textsc{NashConv} measures the worst case against an opponent trained specifically to beat a policy, while head-to-head returns measure how well a policy exploits the particular weaknesses of the other policies we trained. A policy closer to equilibrium need not be the best at exploiting weaker peers. We therefore use \textsc{NashConv} as the primary metric and head-to-head returns as a complementary view.
+
+\paragraph{Limitations.}\label{section:limitations} Our study has several limitations. (i) We use a single, small environment with one chaser and one runner, so we do not know how far the results transfer to other games. (ii) \textsc{NashConv} is estimated from learned best responses and is therefore a lower bound on the true exploitability. Our learned runner best responses turned out to be weak: other trained policies beat them by about 10 against most good policies. The peer bound corrects for this, but is itself a lower bound, and stronger best responses (e.g., warm-started from the best peer, or trained from scratch) could reveal more. The peer bound is also only available for the 72 policies of the cross-method comparison and FSP tuning. (iii) Most configurations have five seeds, but the non-selected targets of the penalty screen and the non-selected FSP tuning settings only three, and exploitability varies strongly across seeds (especially for FSP), so small differences, such as between the entropy-free self-play variants (11.7 to 18.3) or between the best of them and tuned FSP (16.4), are not significant. (iv) FSP was tuned over $\delta$, the clipping threshold and the entropy bonus only, and the best tuned setting was selected on the same seeds that are reported; we did not implement PSRO \citep{lanctot2017unified}. (v) The OT distances are computed on the $\tanh$-squashed actions, which, as discussed above, interacts badly with the adaptive coefficient; the OT targets were chosen from a three-point screen per distance.
+
+\paragraph{Conclusion.} Properly tuned self-play PPO is less exploitable than fictitious self-play with the same budget (peer-augmented \textsc{NashConv} 13.2 vs.\ 24.3 to 45.7), and remains at least as good when FSP's own PPO settings are tuned (11.7 to 13.2 for the best self-play variants vs.\ 16.4), supporting the policy gradient hypothesis of \cite{rudolph2026reevaluating}. Contrary to their findings, the entropy bonus is the most important hyperparameter in the opposite direction: the less entropy, the less exploitable the policy. Among trust regions, the adaptive KL penalty is as unexploitable as clipping, while geometry-aware OT penalties on the squashed actions did not improve exploitability; all entropy-free variants are within seed noise of each other. Finally, learned best responses alone substantially underestimated exploitability in our game; using other trained policies as candidate best responses is a cheap check that we recommend. \textcolor{red}{TODO: reword conclusion in your own words}
 
 
 
@@ -417,7 +524,7 @@ Let \(M=BA=(A_2-A_1,A_4-A_3)\) be the forces in both movement directions. Let $G
   =\sum_{d\in\{1,2\}}\int_0^1
      \bigl(G_d^{-1}(u)-(G'_d)^{-1}(u)\bigr)^2\,du .
 \]
-There is no simple closed-form solution for the quantile functions. Hence, to estimate them, we sample $N=128$ points uniformly from $[0,1]^4$ and compute the quantiles corresponding to these sampled probabilities. The computation of the quantile for a sampled point $u_k$ is done as follows: Set $z_{kj}=\Phi^{-1}(u_{kj})$ for each direction $j=1,2,3,4$. Then, compute
+There is no simple closed-form solution for the quantile functions. Hence, to estimate them, we draw $N=128$ quasi-random (scrambled Sobol) points from $[0,1]^4$ and compute the quantiles corresponding to these sampled probabilities. The computation of the quantile for a sampled point $u_k$ is done as follows: Set $z_{kj}=\Phi^{-1}(u_{kj})$ for each direction $j=1,2,3,4$. Then, compute
 $$
     a_{kj}=T_j(\mu_j+\sigma_j z_{kj}),\quad
     a'_{kj}=T_j(\mu'_j+\sigma'_j z_{kj}),\quad
@@ -527,8 +634,8 @@ IMPORTANT, please:
 
 \item {\bf Claims}
     \item[] Question: Do the main claims made in the abstract and introduction accurately reflect the paper's contributions and scope?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: The abstract and introduction state the three questions we study (tuning self-play PPO, the role of entropy and trust regions, and OT penalties) and summarize the results of Section~4, including the negative result for the OT penalties.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the abstract and introduction do not include the claims made in the paper.
@@ -539,8 +646,8 @@ IMPORTANT, please:
 
 \item {\bf Limitations}
     \item[] Question: Does the paper discuss the limitations of the work performed by the authors?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: Section~\ref{section:limitations} discusses the single environment, the learned (lower-bound) exploitability estimate, the number of seeds, the limited tuning of the FSP baseline and the computation of OT distances on squashed actions.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper has no limitation while the answer No means that the paper has limitations, but those are not discussed in the paper. 
@@ -555,8 +662,8 @@ IMPORTANT, please:
 
 \item {\bf Theory Assumptions and Proofs}
     \item[] Question: For each theoretical result, does the paper provide the full set of assumptions and a complete (and correct) proof?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerNA{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: The paper contains no theorems. The closed-form expressions for the OT distances are derived in Appendix~\ref{section:computation-optimal-transport-discrepancies}.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not include theoretical results. 
@@ -569,8 +676,8 @@ IMPORTANT, please:
 
     \item {\bf Experimental Result Reproducibility}
     \item[] Question: Does the paper fully disclose all the information needed to reproduce the main experimental results of the paper to the extent that it affects the main claims and/or conclusions of the paper (regardless of whether the code and data are provided or not)?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: Section~4.1 and Appendix~\ref{section:experiment-1-parameters} list all training and evaluation settings, including seeds; all configuration files used for the sweeps are in the code repository.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not include experiments.
@@ -589,8 +696,8 @@ IMPORTANT, please:
 
 \item {\bf Open access to data and code}
     \item[] Question: Does the paper provide open access to the data and code, with sufficient instructions to faithfully reproduce the main experimental results, as described in supplemental material?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: The code, the sweep configuration files and the script that produces all figures and tables are available at \url{https://github.com/gabearod2/10703-project}. The environment is the open-source MPE2.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that paper does not include experiments requiring code.
@@ -606,8 +713,8 @@ IMPORTANT, please:
 
 \item {\bf Experimental Setting/Details}
     \item[] Question: Does the paper specify all the training and test details (e.g., data splits, hyperparameters, how they were chosen, type of optimizer, etc.) necessary to understand the results?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: Section~4.1 and Table~3 in Appendix~\ref{section:experiment-1-parameters} specify all hyperparameters, how the sweep grids were chosen and how the best configurations were selected.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not include experiments.
@@ -617,8 +724,8 @@ IMPORTANT, please:
 
 \item {\bf Experiment Statistical Significance}
     \item[] Question: Does the paper report error bars suitably and correctly defined or other appropriate information about the statistical significance of the experiments?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: All results report the mean and the sample standard deviation across training seeds (one SD, stated in the captions); figures show every seed individually.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not include experiments.
@@ -634,8 +741,8 @@ IMPORTANT, please:
 
 \item {\bf Experiments Compute Resources}
     \item[] Question: For each experiment, does the paper provide sufficient information on the computer resources (type of compute workers, memory, time of execution) needed to reproduce the experiments?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: Section~2.3 describes the hardware and lists the compute per experiment (Table~\ref{tab:compute}), and states that development runs are excluded.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not include experiments.
@@ -646,8 +753,8 @@ IMPORTANT, please:
     
 \item {\bf Code Of Ethics}
     \item[] Question: Does the research conducted in the paper conform, in every respect, with the NeurIPS Code of Ethics \url{https://neurips.cc/public/EthicsGuidelines}?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: The research uses only a simulated game and involves no human subjects or personal data.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the authors have not reviewed the NeurIPS Code of Ethics.
@@ -658,8 +765,8 @@ IMPORTANT, please:
 
 \item {\bf Broader Impacts}
     \item[] Question: Does the paper discuss both potential positive societal impacts and negative societal impacts of the work performed?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerNA{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: This is foundational research on training algorithms in a simulated two-player game, with no direct path to societal impact.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that there is no societal impact of the work performed.
@@ -672,8 +779,8 @@ IMPORTANT, please:
     
 \item {\bf Safeguards}
     \item[] Question: Does the paper describe safeguards that have been put in place for responsible release of data or models that have a high risk for misuse (e.g., pretrained language models, image generators, or scraped datasets)?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerNA{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: We release no data or models with a risk of misuse.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper poses no such risks.
@@ -684,8 +791,8 @@ IMPORTANT, please:
 
 \item {\bf Licenses for existing assets}
     \item[] Question: Are the creators or original owners of assets (e.g., code, data, models), used in the paper, properly credited and are the license and terms of use explicitly mentioned and properly respected?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: We cite MPE2/PettingZoo (Farama Foundation), which is released under the MIT license, and all methods we build on. \textcolor{red}{TODO: confirm license}
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not use existing assets.
@@ -700,8 +807,8 @@ IMPORTANT, please:
 
 \item {\bf New Assets}
     \item[] Question: Are new assets introduced in the paper well documented and is the documentation provided alongside the assets?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerYes{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: The released code is documented in the repository README, including how to run the sweeps and reproduce the figures.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not release new assets.
@@ -712,8 +819,8 @@ IMPORTANT, please:
 
 \item {\bf Crowdsourcing and Research with Human Subjects}
     \item[] Question: For crowdsourcing experiments and research with human subjects, does the paper include the full text of instructions given to participants and screenshots, if applicable, as well as details about compensation (if any)? 
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerNA{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: The paper does not involve crowdsourcing or research with human subjects.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not involve crowdsourcing nor research with human subjects.
@@ -723,8 +830,8 @@ IMPORTANT, please:
 
 \item {\bf Institutional Review Board (IRB) Approvals or Equivalent for Research with Human Subjects}
     \item[] Question: Does the paper describe potential risks incurred by study participants, whether such risks were disclosed to the subjects, and whether Institutional Review Board (IRB) approvals (or an equivalent approval/review based on the requirements of your country or institution) were obtained?
-    \item[] Answer: \answerTODO{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
-    \item[] Justification: \justificationTODO{}
+    \item[] Answer: \answerNA{} % Replace by \answerYes{}, \answerNo{}, or \answerNA{}.
+    \item[] Justification: The paper does not involve crowdsourcing or research with human subjects.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer NA means that the paper does not involve crowdsourcing nor research with human subjects.
